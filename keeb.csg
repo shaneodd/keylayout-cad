@@ -1,0 +1,4 @@
+linear_extrude(height = 5, center = false, convexity = 1, scale = [1, 1], $fn = 0, $fa = 12, $fs = 2) {
+	import(file = "plate-2025-07-06T18_26_09.121Z.dxf", layer = "", origin = [0, 0], scale = 1, convexity = 1, $fn = 0, $fa = 12, $fs = 2, timestamp = 1751826369);
+}
+
