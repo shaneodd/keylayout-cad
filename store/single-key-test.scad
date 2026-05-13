@@ -39,5 +39,5 @@ difference()  {
                 cube([18, 18, 3],true);
                 }
               //cylinder(r=1.4,h=10);
-              socket_holder();
+              #socket_holder();
             }

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><title>Keyboard Builder</title>
+  <style>
+    body{display:flex;gap:1rem;font-family:sans-serif;margin:0;padding:0;}
+    #canvas{position:relative;width:900px;height:450px;background:#fafafa;border:1px solid#ccc;
+            overflow:auto;background-image:radial-gradient(#ccc 1px,transparent 1px);
+            background-size:20px 20px;flex-shrink:0;}
+    #canvas.dragging{cursor:grabbing;}
+    .key{position:absolute;display:flex;align-items:center;justify-content:center;
+         cursor:pointer;border-radius:8px;box-shadow:2px 2px 5px rgba(0,0,0,.2);
+         font-weight:bold;font-size:14px;color:#333;border:1px solid#999;
+         background:linear-gradient(#fff,#ddd);transition:all .1s;}
+    .key.selected{outline:2px solid#007bff;outline-offset:2px;z-index:100;}
+    #options{min-width:250px;padding:1rem;border-left:1px solid#eee;background:#fafafa}
+    h2{margin-top:0;font-size:1.2rem;color:#333;}
+    fieldset{border:1px solid#ddd;border-radius:6px;margin-bottom:1rem;padding:.75rem;}
+    legend{color:#555;font-weight:bold;padding:0 .5rem;}
+    label{display:block;margin-top:.5rem;font-size:.9rem;color:#555;}
+    input,select{width:100%;padding:.4rem;border:1px solid#ccc;border-radius:4px;}
+    #jsonOutput{width:100%;height:300px;resize:vertical;font-family:monospace;
+                font-size:.85rem;background:#2d2d2d;color:#f8f8f2;padding:.75rem;
+                border-radius:4px;box-sizing:border-box;}
+    .controls{display:flex;gap:.5rem;margin-top:1rem;}
+    button{padding:.5rem 1rem;border:none;border-radius:4px;cursor:pointer;font-weight:bold;}
+    #addBtn{background:#28a745;color:white;}
+    #removeBtn{background:#dc3545;color:white;}
+    #rotateSectionBtn{background:#007bff;color:white;}
+    .key-label{pointer-events:none;}
+  </style>
+</head>
+<body>
+<div id="canvas"></div>
+
+<div id="options">
+  <h2>Keyboard Builder</h2>
+  
+  <fieldset>
+    <legend>Key Properties</legend>
+    <label>Label:<input id="lbl" type=text placeholder="Key label"></label>
+    <label>X (center):<input id="x" type=number></label>
+    <label>Y (center):<input id="y" type=number></label>
+    <label>Width:<input id="w" type=number value=60 min=10 max=200></label>
+    <label>Height:<input id="h" type=number value=60 min=10 max=200></label>
+    <label>Rotation (deg):<input id="rot" type=number value=0 min=-360 max=360></label>
+  </fieldset>
+
+  <div class="controls">
+    <button id="addBtn">Add Key</button>
+    <button id="removeBtn">Remove Selected</button>
+  </div>
+
+  <h2>Keyboard JSON</h2>
+  <textarea id="jsonOutput" readonly></textarea>
+  
+  <h3 style="margin-top:1rem;">Section Rotation</h3>
+  <label>Select keys to rotate together:</label>
+  <div class="controls">
+    <button id="rotateSectionBtn">Rotate Selected Section 90°</button>
+  </div>
+  <p style="font-size:.85rem;color:#666;margin-top:1rem;">Hold Ctrl/Cmd and click keys to select multiple keys for section rotation.</p>
+</div>
+
+<script>
+const canvas=document.getElementById('canvas'), jsonOutput=document.getElementById('jsonOutput');
+const props={lbl:document.getElementById('lbl'),x:document.getElementById('x'),y:document.getElementById('y'),
+             w:document.getElementById('w'),h:document.getElementById('h'),rot:document.getElementById('rot')};
+let keys=[], selectedKeys=new Set(), isDragging=false, startX, startY, scrollLeft, scrollTop;
+
+function getMousePos(e){const rect=canvas.getBoundingClientRect();
+  return{x:e.clientX-rect.left,y:e.clientY-rect.top};}
+
+function createKey(label='A',x=100,y=100,w=60,h=60,rotation=0){const k=document.createElement('div');
+  k.className='key';k.dataset.id=keys.length;k.dataset.x=x;k.dataset.y=y;k.dataset.w=w;
+  k.dataset.h=h;k.dataset.rot=rotation;k.style.left=(x-w/2)+'px';
+  k.style.top=(y-h/2)+'px';k.style.width=w+'px';k.style.height=h+'px';
+  const labelEl=document.createElement('span');labelEl.className='key-label';
+  labelEl.textContent=label;k.appendChild(labelEl);canvas.appendChild(k);
+  keys.push({id:keys.length,label,x,y,w,h,rotation});
+}
+
+// Initialize with sample keyboard
+createKey('Esc',100,75,60,60);createKey('F1',170,75,50,60);createKey('F2',230,75,50,60);
+[...Array(10)].forEach((_,i)=>{let cx=320+i*70;createKey(String(i||0),cx,145,60,60);});
+[...Array(9)].forEach((_,i)=>{let cx=355+i*70;createKey(['Q','W','E','R','T','Y','U','I','O'][i],cx,225,60,60);});
+
+function renderJSON(){jsonOutput.textContent=JSON.stringify({keys:keys,metadata:{width:900,height:450}},null,2);}
+canvas.addEventListener('mousedown',e=>{
+  if(e.target===canvas){isDragging=true;startX=e.clientX;startY=e.clientY;
+    scrollLeft=canvas.scrollLeft;scrollTop=canvas.scrollTop;canvas.classList.add('dragging');}
+});
+window.addEventListener('mouseup',()=>{
+  if(isDragging){isDragging=false;canvas.classList.remove('dragging');}
+});
+window.addEventListener('mousemove',e=>{
+  if(!isDragging)return;
+  e.preventDefault();
+  const dx=startX-e.clientX,dy=startY-e.clientY;
+  canvas.scrollLeft=scrollLeft+dx;canvas.scrollTop=scrollTop+dy;
+});
+canvas.addEventListener('click',e=>{if(!e.target.classList.contains('key'))return;
+  const key=e.target;if(key.dataset.selected==='true'){delete key.dataset.selected;selectedKeys.delete(key);
+    key.classList.remove('selected');}else{if(e.ctrlKey||e.metaKey){key.dataset.selected='true';
+      selectedKeys.add(key);key.classList.add('selected');}else{selectedKeys.forEach(k=>{delete k.dataset.selected;
+        k.classList.remove('selected');});selectedKeys.clear();key.dataset.selected='true';selectedKeys.add(key);
+      key.classList.add('selected');}}populateProps();
+});
+canvas.addEventListener('dblclick',e=>{if(!e.target.classList.contains('key'))return;const key=e.target;
+  const id=parseInt(key.dataset.id);keys[id].label=prompt('Enter new label:',keys[id].label)||keys[id].label;
+  key.querySelector('.key-label').textContent=keys[id].label;renderJSON();});
+canvas.addEventListener('contextmenu',e=>{e.preventDefault();});
+
+function populateProps(){if(selectedKeys.size===0){props.lbl.value='';props.x.value='';props.y.value='';return;}
+  const k=[...selectedKeys][0];const id=parseInt(k.dataset.id);const data=keys[id];
+  props.lbl.value=data.label;props.x.value=Math.round(data.x);props.y.value=Math.round(data.y);
+  props.w.value=data.w;props.h.value=data.h;props.rot.value=data.rotation;}
+
+function applyProps(){if(selectedKeys.size===0)return;const label=props.lbl.value.trim();const x=parseFloat(props.x.value);
+  const y=parseFloat(props.y.value);const w=parseFloat(props.w.value);const h=parseFloat(props.h.value);
+  const rot=parseFloat(props.rot.value);selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
+    keys[id].label=label;keys[id].x=x;keys[id].y=y;keys[id].w=w;keys[id].h=h;keys[id].rotation=rot;
+    key.querySelector('.key-label').textContent=label||String.fromCharCode(65+id);key.style.left=(x-w/2)+'px';
+    key.style.top=(y-h/2)+'px';key.style.width=w+'px';key.style.height=h+'px';
+    key.style.transform=`translate(-50%,-50%) rotate(${rot}deg)`;});renderJSON();}
+
+props.lbl.onchange=props.x.onchange=props.y.onchange=props.w.onchange=props.h.onchange=props.rot.onchange=applyProps;
+
+document.getElementById('addBtn').onclick=()=>{const x=100,y=75,w=60,h=60;createKey('',x,y,w,h);
+  const last=keys[keys.length-1];last.label=`K${keys.length}`;keys.forEach(k=>k.id=keys.indexOf(k));
+  renderJSON();};
+document.getElementById('removeBtn').onclick=()=>{if(selectedKeys.size===0)return;
+  selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);keys.splice(id,1);
+    canvas.removeChild(key);});selectedKeys.clear();renderJSON();};
+document.getElementById('rotateSectionBtn').onclick=()=>{if(selectedKeys.size===0)return;const angle=90;
+  selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);keys[id].rotation+=angle;
+    key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;});renderJSON();};
+
+// Auto-update on resize
+window.onresize=()=>jsonOutput.textContent=JSON.stringify({keys:keys},null,2);
+
+// Initial render
+canvas.addEventListener('click',e=>{if(e.target.classList.contains('key'))populateProps();});
+renderJSON();
+</script>
+</body>
+</html>
