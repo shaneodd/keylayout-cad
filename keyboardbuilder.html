@@ -84,6 +84,7 @@ function createKey(label='A',x=100,y=100,w=60,h=60,rotation=0){const k=document.
   k.className='key';k.dataset.id=keys.length;k.dataset.x=x;k.dataset.y=y;k.dataset.w=w;
   k.dataset.h=h;k.dataset.rot=rotation;k.style.left=(x-w/2)+'px';
   k.style.top=(y-h/2)+'px';k.style.width=w+'px';k.style.height=h+'px';
+  k.style.transform='translate(-50%,-50%)';
   const labelEl=document.createElement('span');labelEl.className='key-label';
   labelEl.textContent=label;k.appendChild(labelEl);canvas.appendChild(k);
   keys.push({id:keys.length,label,x,y,w,h,rotation});
@@ -130,8 +131,8 @@ function applyProps(){if(selectedKeys.size===0)return;const label=props.lbl.valu
   const y=parseFloat(props.y.value);const w=parseFloat(props.w.value);const h=parseFloat(props.h.value);
   const rot=parseFloat(props.rot.value);selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
     keys[id].label=label;keys[id].x=x;keys[id].y=y;keys[id].w=w;keys[id].h=h;keys[id].rotation=rot;
-    key.querySelector('.key-label').textContent=label||String.fromCharCode(65+id);    key.style.left=(x-w/2)+'px';
-    key.style.top=(y-h/2)+'px';key.style.width=w+'px';key.style.height=h+'px';
+    key.querySelector('.key-label').textContent=label||String.fromCharCode(65+id);
+    key.style.left=(x-w/2)+'px';key.style.top=(y-h/2)+'px';
     key.style.transform=`translate(-50%,-50%) rotate(${rot}deg)`;});renderJSON();updateCenterPoints();}
 
 props.lbl.onchange=props.x.onchange=props.y.onchange=props.w.onchange=props.h.onchange=props.rot.onchange=applyProps;
