@@ -46,6 +46,9 @@
     <label>Rotation (deg):<input id="rot" type=number value=0 min=-360 max=360></label>
   </fieldset>
 
+  <h3>Center Points (for 3D model)</h3>
+  <textarea id="centerPoints" readonly style="width:100%;height:150px;resize:vertical;font-family:monospace;font-size:.8rem;background:#f0f0f0;border:1px solid#ccc;border-radius:4px;"></textarea>
+
   <div class="controls">
     <button id="addBtn">Add Key</button>
     <button id="removeBtn">Remove Selected</button>
@@ -64,12 +67,18 @@
 
 <script>
 const canvas=document.getElementById('canvas'), jsonOutput=document.getElementById('jsonOutput');
+const centerPoints=document.getElementById('centerPoints');
 const props={lbl:document.getElementById('lbl'),x:document.getElementById('x'),y:document.getElementById('y'),
              w:document.getElementById('w'),h:document.getElementById('h'),rot:document.getElementById('rot')};
 let keys=[], selectedKeys=new Set(), isDragging=false, startX, startY, scrollLeft, scrollTop;
 
 function getMousePos(e){const rect=canvas.getBoundingClientRect();
   return{x:e.clientX-rect.left,y:e.clientY-rect.top};}
+
+function updateCenterPoints(){
+  const points=keys.map(k=>({id:k.id,label:k.label,x:Math.round(k.x),y:Math.round(k.y),z:0})).map(p=>`  { id: ${p.id}, label: "${p.label}", x: ${p.x}, y: ${p.y}, z: ${p.z} }`).join(',\n');
+  centerPoints.value=`[\n${points}\n]`;
+}
 
 function createKey(label='A',x=100,y=100,w=60,h=60,rotation=0){const k=document.createElement('div');
   k.className='key';k.dataset.id=keys.length;k.dataset.x=x;k.dataset.y=y;k.dataset.w=w;
@@ -86,6 +95,7 @@ createKey('Esc',100,75,60,60);createKey('F1',170,75,50,60);createKey('F2',230,75
 [...Array(9)].forEach((_,i)=>{let cx=355+i*70;createKey(['Q','W','E','R','T','Y','U','I','O'][i],cx,225,60,60);});
 
 function renderJSON(){jsonOutput.textContent=JSON.stringify({keys:keys,metadata:{width:900,height:450}},null,2);}
+updateCenterPoints();
 canvas.addEventListener('mousedown',e=>{
   if(e.target===canvas){isDragging=true;startX=e.clientX;startY=e.clientY;
     scrollLeft=canvas.scrollLeft;scrollTop=canvas.scrollTop;canvas.classList.add('dragging');}
@@ -120,24 +130,24 @@ function applyProps(){if(selectedKeys.size===0)return;const label=props.lbl.valu
   const y=parseFloat(props.y.value);const w=parseFloat(props.w.value);const h=parseFloat(props.h.value);
   const rot=parseFloat(props.rot.value);selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
     keys[id].label=label;keys[id].x=x;keys[id].y=y;keys[id].w=w;keys[id].h=h;keys[id].rotation=rot;
-    key.querySelector('.key-label').textContent=label||String.fromCharCode(65+id);key.style.left=(x-w/2)+'px';
+    key.querySelector('.key-label').textContent=label||String.fromCharCode(65+id);    key.style.left=(x-w/2)+'px';
     key.style.top=(y-h/2)+'px';key.style.width=w+'px';key.style.height=h+'px';
-    key.style.transform=`translate(-50%,-50%) rotate(${rot}deg)`;});renderJSON();}
+    key.style.transform=`translate(-50%,-50%) rotate(${rot}deg)`;});renderJSON();updateCenterPoints();}
 
 props.lbl.onchange=props.x.onchange=props.y.onchange=props.w.onchange=props.h.onchange=props.rot.onchange=applyProps;
 
 document.getElementById('addBtn').onclick=()=>{const x=100,y=75,w=60,h=60;createKey('',x,y,w,h);
   const last=keys[keys.length-1];last.label=`K${keys.length}`;keys.forEach(k=>k.id=keys.indexOf(k));
-  renderJSON();};
+  renderJSON();updateCenterPoints();};
 document.getElementById('removeBtn').onclick=()=>{if(selectedKeys.size===0)return;
   selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);keys.splice(id,1);
-    canvas.removeChild(key);});selectedKeys.clear();renderJSON();};
+    canvas.removeChild(key);});selectedKeys.clear();renderJSON();updateCenterPoints();};
 document.getElementById('rotateSectionBtn').onclick=()=>{if(selectedKeys.size===0)return;const angle=90;
   selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);keys[id].rotation+=angle;
-    key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;});renderJSON();};
+    key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;});renderJSON();updateCenterPoints();};
 
 // Auto-update on resize
-window.onresize=()=>jsonOutput.textContent=JSON.stringify({keys:keys},null,2);
+window.onresize=()=>{jsonOutput.textContent=JSON.stringify({keys:keys},null,2);updateCenterPoints();};
 
 // Initial render
 canvas.addEventListener('click',e=>{if(e.target.classList.contains('key'))populateProps();});
