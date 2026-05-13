@@ -88,6 +88,14 @@ let keys=[], selectedKeys=new Set(), isDragging=false, startX, startY, scrollLef
 function getMousePos(e){const rect=canvas.getBoundingClientRect();
   return{x:e.clientX-rect.left,y:e.clientY-rect.top};}
 
+function populateProps(){if(selectedKeys.size===0){props.lbl.value='';props.x.value='';props.y.value='';return;}
+  const keysArr=[...selectedKeys];const id=parseInt(keysArr[0].dataset.id);const data=keys[id];
+  props.lbl.value=data.label;props.x.value=Math.round(data.x);props.y.value=Math.round(data.y);
+  props.w.value=data.w;props.h.value=data.h;
+  const rotations=keysArr.map(k=>parseInt(k.dataset.rot));
+  props.rot.value=rotations.every(r=>r===rotations[0])?rotations[0]:'mixed';
+}
+
 function updateCenterPoints(){
   const points=keys.map(k=>({id:k.id,label:k.label,x:Math.round(k.x),y:Math.round(k.y),z:0})).map(p=>`  { id: ${p.id}, label: "${p.label}", x: ${p.x}, y: ${p.y}, z: ${p.z} }`).join(',\n');
   centerPoints.value=`[\n${points}\n]`;
@@ -190,6 +198,7 @@ window.onresize=()=>{jsonOutput.textContent=JSON.stringify({keys:keys},null,2);u
 
 // Initial render
 canvas.addEventListener('click',e=>{if(e.target.classList.contains('key'))populateProps();});
+populateProps();
 renderJSON();
 </script>
 </body>
