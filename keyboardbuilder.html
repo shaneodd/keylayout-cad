@@ -36,7 +36,7 @@
 <div id="options">
   <h2>Keyboard Builder</h2>
   
-  <fieldset>
+  <fieldset id="keyProps">
     <legend>Key Properties</legend>
     <label>Label:<input id="lbl" type=text placeholder="Key label"></label>
     <label>X (center):<input id="x" type=number></label>
@@ -44,6 +44,9 @@
     <label>Width:<input id="w" type=number value=60 min=10 max=200></label>
     <label>Height:<input id="h" type=number value=60 min=10 max=200></label>
     <label>Rotation (deg):<input id="rot" type=number value=0 min=-360 max=360></label>
+    <div class="controls">
+      <button id="applyProps">Apply</button>
+    </div>
   </fieldset>
 
   <h3>Center Points (for 3D model)</h3>
@@ -79,6 +82,7 @@ const centerPoints=document.getElementById('centerPoints'), sectionRotationGroup
 const sectionRotInput=document.getElementById('sectionRot'), applySectionRotBtn=document.getElementById('applySectionRot');
 const props={lbl:document.getElementById('lbl'),x:document.getElementById('x'),y:document.getElementById('y'),
              w:document.getElementById('w'),h:document.getElementById('h'),rot:document.getElementById('rot')};
+const applyPropsBtn=document.getElementById('applyProps');
 let keys=[], selectedKeys=new Set(), isDragging=false, startX, startY, scrollLeft, scrollTop, lastSelectedValues=null;
 
 function getMousePos(e){const rect=canvas.getBoundingClientRect();
@@ -135,46 +139,23 @@ canvas.addEventListener('click',e=>{if(!e.target.classList.contains('key'))retur
   populateProps();
 });
 
-props.lbl.onblur=()=>{if(!lastSelectedValues)return;selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
+applyPropsBtn.onclick=()=>{if(!lastSelectedValues||selectedKeys.size===0)return;selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
     const idx=Array.from(selectedKeys).indexOf(key);if(idx<0||idx>=lastSelectedValues.length)return;
-    const prev=lastSelectedValues[idx];keys[id].label=props.lbl.value.trim();
-    key.querySelector('.key-label').textContent=keys[id].label||String.fromCharCode(65+id);
-    lastSelectedValues[idx].label=keys[id].label;});
-  renderJSON();updateCenterPoints();};
-props.x.onblur=()=>{if(!lastSelectedValues)return;selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
-    const idx=Array.from(selectedKeys).indexOf(key);if(idx<0||idx>=lastSelectedValues.length)return;
-    const prev=lastSelectedValues[idx];keys[id].x+=parseFloat(props.x.value)-prev.x;
-    key.style.left=(keys[id].x-keys[id].w/2)+'px';key.style.top=(keys[id].y-keys[id].h/2)+'px';
-    key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;
-    lastSelectedValues[idx].x=keys[id].x;});
-  renderJSON();updateCenterPoints();};
-props.y.onblur=()=>{if(!lastSelectedValues)return;selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
-    const idx=Array.from(selectedKeys).indexOf(key);if(idx<0||idx>=lastSelectedValues.length)return;
-    const prev=lastSelectedValues[idx];keys[id].y+=parseFloat(props.y.value)-prev.y;
-    key.style.left=(keys[id].x-keys[id].w/2)+'px';key.style.top=(keys[id].y-keys[id].h/2)+'px';
-    key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;
-    lastSelectedValues[idx].y=keys[id].y;});
-  renderJSON();updateCenterPoints();};
-props.w.onblur=()=>{if(!lastSelectedValues)return;selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
-    const idx=Array.from(selectedKeys).indexOf(key);if(idx<0||idx>=lastSelectedValues.length)return;
-    const prev=lastSelectedValues[idx];keys[id].w+=parseFloat(props.w.value)-prev.w;
-    key.style.left=(keys[id].x-keys[id].w/2)+'px';key.style.top=(keys[id].y-keys[id].h/2)+'px';
-    key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;
-    lastSelectedValues[idx].w=keys[id].w;});
-  renderJSON();updateCenterPoints();};
-props.h.onblur=()=>{if(!lastSelectedValues)return;selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
-    const idx=Array.from(selectedKeys).indexOf(key);if(idx<0||idx>=lastSelectedValues.length)return;
-    const prev=lastSelectedValues[idx];keys[id].h+=parseFloat(props.h.value)-prev.h;
-    key.style.left=(keys[id].x-keys[id].w/2)+'px';key.style.top=(keys[id].y-keys[id].h/2)+'px';
-    key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;
-    lastSelectedValues[idx].h=keys[id].h;});
-  renderJSON();updateCenterPoints();};
-props.rot.onblur=()=>{if(!lastSelectedValues)return;selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
-    const idx=Array.from(selectedKeys).indexOf(key);if(idx<0||idx>=lastSelectedValues.length)return;
-    const prev=lastSelectedValues[idx];keys[id].rotation=(keys[id].rotation+parseFloat(props.rot.value)-prev.rot)%360;if(keys[id].rotation<0)keys[id].rotation+=360;
-    key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;
-    lastSelectedValues[idx].rot=keys[id].rotation;});
-  renderJSON();updateCenterPoints();};
+    const prev=lastSelectedValues[idx];
+    const label=props.lbl.value.trim();
+    let x=keys[id].x,y=keys[id].y,w=keys[id].w,h=keys[id].h,rot=keys[id].rotation;
+    if(props.x.value!==''&&parseFloat(props.x.value)!==prev.x)x+=parseFloat(props.x.value)-prev.x;
+    if(props.y.value!==''&&parseFloat(props.y.value)!==prev.y)y+=parseFloat(props.y.value)-prev.y;
+    if(props.w.value!==''&&parseFloat(props.w.value)!==prev.w)w+=parseFloat(props.w.value)-prev.w;
+    if(props.h.value!==''&&parseFloat(props.h.value)!==prev.h)h+=parseFloat(props.h.value)-prev.h;
+    if(props.rot.value!==''&&parseFloat(props.rot.value)!==prev.rot){rot+=(parseFloat(props.rot.value)-prev.rot);if(rot>=360)rot-=360;if(rot<0)rot+=360;}
+    keys[id].label=label||keys[id].label;keys[id].x=x;keys[id].y=y;keys[id].w=w;keys[id].h=h;keys[id].rotation=rot;
+    key.querySelector('.key-label').textContent=keys[id].label;
+    key.style.left=(x-w/2)+'px';key.style.top=(y-h/2)+'px';
+    key.style.transform=`translate(-50%,-50%) rotate(${rot}deg)`;
+  });
+  lastSelectedValues=null;renderJSON();updateCenterPoints();
+};
 
 document.getElementById('addBtn').onclick=()=>{const x=100,y=75,w=60,h=60;createKey('',x,y,w,h);
   const last=keys[keys.length-1];last.label=`K${keys.length}`;keys.forEach(k=>k.id=keys.indexOf(k));
