@@ -111,10 +111,92 @@ function createKey(label='A',x=100,y=100,w=60,h=60,rotation=0){const k=document.
   keys.push({id:keys.length,label,x,y,w,h,rotation});
 }
 
-// Initialize with sample keyboard
-createKey('Esc',100,75,60,60);createKey('F1',170,75,50,60);createKey('F2',230,75,50,60);
-[...Array(10)].forEach((_,i)=>{let cx=320+i*70;createKey(String(i||0),cx,145,60,60);});
-[...Array(9)].forEach((_,i)=>{let cx=355+i*70;createKey(['Q','W','E','R','T','Y','U','I','O'][i],cx,225,60,60);});
+const keyboardPresets={
+  ANSI101:{
+    keys:[
+      {label:"Esc",x:60,y:75,w:60,h:60,rotation:0},
+      {label:"F1",x:125,y:75,w:60,h:60,rotation:0},
+      {label:"F2",x:190,y:75,w:60,h:60,rotation:0},
+      {label:"F3",x:255,y:75,w:60,h:60,rotation:0},
+      {label:"F4",x:320,y:75,w:60,h:60,rotation:0},
+      {label:"F5",x:385,y:75,w:60,h:60,rotation:0},
+      {label:"F6",x:450,y:75,w:60,h:60,rotation:0},
+      {label:"F7",x:515,y:75,w:60,h:60,rotation:0},
+      {label:"F8",x:580,y:75,w:60,h:60,rotation:0},
+      {label:"F9",x:645,y:75,w:60,h:60,rotation:0},
+      {label:"F10",x:710,y:75,w:60,h:60,rotation:0},
+      {label:"F11",x:775,y:75,w:60,h:60,rotation:0},
+      {label:"F12",x:775,y:75,w:60,h:60,rotation:0},
+      {label:"`",x:60,y:145,w:60,h:60,rotation:0},
+      {label:"1",x:125,y:145,w:60,h:60,rotation:0},
+      {label:"2",x:190,y:145,w:60,h:60,rotation:0},
+      {label:"3",x:255,y:145,w:60,h:60,rotation:0},
+      {label:"4",x:320,y:145,w:60,h:60,rotation:0},
+      {label:"5",x:385,y:145,w:60,h:60,rotation:0},
+      {label:"6",x:450,y:145,w:60,h:60,rotation:0},
+      {label:"7",x:515,y:145,w:60,h:60,rotation:0},
+      {label:"8",x:580,y:145,w:60,h:60,rotation:0},
+      {label:"9",x:645,y:145,w:60,h:60,rotation:0},
+      {label:"0",x:710,y:145,w:60,h:60,rotation:0},
+      {label:"-",x:775,y:145,w:60,h:60,rotation:0},
+      {label:"=",x:840,y:145,w:60,h:60,rotation:0},
+      {label:"Backspace",x:976,y:145,w:130,h:60,rotation:0},
+      {label:"Tab",x:90,y:225,w:90,h:60,rotation:0},
+      {label:"Q",x:155,y:225,w:60,h:60,rotation:0},
+      {label:"W",x:220,y:225,w:60,h:60,rotation:0},
+      {label:"E",x:285,y:225,w:60,h:60,rotation:0},
+      {label:"R",x:350,y:225,w:60,h:60,rotation:0},
+      {label:"T",x:415,y:225,w:60,h:60,rotation:0},
+      {label:"Y",x:480,y:225,w:60,h:60,rotation:0},
+      {label:"U",x:545,y:225,w:60,h:60,rotation:0},
+      {label:"I",x:610,y:225,w:60,h:60,rotation:0},
+      {label:"O",x:675,y:225,w:60,h:60,rotation:0},
+      {label:"P",x:740,y:225,w:60,h:60,rotation:0},
+      {label:"[",x:805,y:225,w:60,h:60,rotation:0},
+      {label:"]",x:870,y:225,w:60,h:60,rotation:0},
+      {label:"\\",x:935,y:225,w:60,h:60,rotation:0},
+      {label:"CAP",x:105,y:305,w:105,h:60,rotation:0},
+      {label:"A",x:170,y:305,w:60,h:60,rotation:0},
+      {label:"S",x:235,y:305,w:60,h:60,rotation:0},
+      {label:"D",x:300,y:305,w:60,h:60,rotation:0},
+      {label:"F",x:365,y:305,w:60,h:60,rotation:0},
+      {label:"G",x:430,y:305,w:60,h:60,rotation:0},
+      {label:"H",x:495,y:305,w:60,h:60,rotation:0},
+      {label:"J",x:560,y:305,w:60,h:60,rotation:0},
+      {label:"K",x:625,y:305,w:60,h:60,rotation:0},
+      {label:"L",x:690,y:305,w:60,h:60,rotation:0},
+      {label:";",x:755,y:305,w:60,h:60,rotation:0},
+      {label:"'",x:820,y:305,w:60,h:60,rotation:0},
+      {label:"Enter",x:960,y:305,w:135,h:60,rotation:0},
+      {label:"LShift",x:135,y:385,w:135,h:60,rotation:0},
+      {label:"Z",x:200,y:385,w:60,h:60,rotation:0},
+      {label:"X",x:265,y:385,w:60,h:60,rotation:0},
+      {label:"C",x:330,y:385,w:60,h:60,rotation:0},
+      {label:"V",x:395,y:385,w:60,h:60,rotation:0},
+      {label:"B",x:460,y:385,w:60,h:60,rotation:0},
+      {label:"N",x:525,y:385,w:60,h:60,rotation:0},
+      {label:"M",x:590,y:385,w:60,h:60,rotation:0},
+      {label:",",x:655,y:385,w:60,h:60,rotation:0},
+      {label:".",x:720,y:385,w:60,h:60,rotation:0},
+      {label:"/",x:785,y:385,w:60,h:60,rotation:0},
+      {label:"RShift",x:925,y:385,w:135,h:60,rotation:0},
+      {label:"Ctrl",x:75,y:465,w:70,h:60,rotation:0},
+      {label:"Win",x:150,y:465,w:70,h:60,rotation:0},
+      {label:"Alt",x:225,y:465,w:70,h:60,rotation:0},
+      {label:"Space",x:605,y:465,w:375,h:60,rotation:0}
+    ],
+    metadata:{width:900,height:450}
+  }
+};
+
+function createKeyboardFromJSON(config){
+  keys=[];
+  canvas.innerHTML='';
+  config.keys.forEach((k,i)=>{k.id=i;createKey(k.label,k.x,k.y,k.w,k.h,k.rotation);});
+}
+
+createKeyboardFromJSON(keyboardPresets.ANSI101);
+
 
 function renderJSON(){jsonOutput.textContent=JSON.stringify({keys:keys,metadata:{width:900,height:450}},null,2);}
 updateCenterPoints();
