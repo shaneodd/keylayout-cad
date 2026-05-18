@@ -198,7 +198,10 @@ function createKeyboardFromJSON(config){
 createKeyboardFromJSON(keyboardPresets.ANSI101);
 
 
-function renderJSON(){jsonOutput.textContent=JSON.stringify({keys:keys,metadata:{width:900,height:450}},null,2);}
+function renderJSON(){
+  const keyLines=keys.map(k=>`      {label:"${k.label}",x:${Math.round(k.x)},y:${Math.round(k.y)},w:${k.w},h:${k.h},rotation:${k.rotation}}`).join(',\n');
+  jsonOutput.textContent=`keys:[\n${keyLines}\n    ],`;
+}
 updateCenterPoints();
 canvas.addEventListener('mousedown',e=>{
   if(e.target===canvas){isDragging=true;startX=e.clientX;startY=e.clientY;
@@ -276,7 +279,7 @@ document.getElementById('rotateSectionBtn').onclick=()=>{if(selectedKeys.size===
     key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;});renderJSON();updateCenterPoints();};
 
 // Auto-update on resize
-window.onresize=()=>{jsonOutput.textContent=JSON.stringify({keys:keys},null,2);updateCenterPoints();};
+window.onresize=()=>{renderJSON();updateCenterPoints();};
 
 // Initial render
 canvas.addEventListener('click',e=>{if(e.target.classList.contains('key'))populateProps();});
