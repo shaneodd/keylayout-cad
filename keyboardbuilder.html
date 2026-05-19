@@ -26,7 +26,6 @@
     button{padding:.5rem 1rem;border:none;border-radius:4px;cursor:pointer;font-weight:bold;}
     #addBtn{background:#28a745;color:white;}
     #removeBtn{background:#dc3545;color:white;}
-    #rotateSectionBtn{background:#007bff;color:white;}
     .key-label{pointer-events:none;}
   </style>
 </head>
@@ -49,16 +48,14 @@
     </div>
   </fieldset>
 
-  <h3>Center Points (for 3D model)</h3>
-  <textarea id="centerPoints" readonly style="width:100%;height:150px;resize:vertical;font-family:monospace;font-size:.8rem;background:#f0f0f0;border:1px solid#ccc;border-radius:4px;"></textarea>
-
+  
+<fieldset id="addremove">
   <div class="controls">
     <button id="addBtn">Add Key</button>
     <button id="removeBtn">Remove Selected</button>
   </div>
-
-  <h2>Keyboard JSON</h2>
-  <textarea id="jsonOutput" readonly></textarea>
+</fieldset>
+  
   
   <fieldset id="sectionRotationGroup" style="display:none;">
     <legend>Rotate Selected Keys</legend>
@@ -68,13 +65,6 @@
     </div>
   </fieldset>
 
-  <h3 style="margin-top:1rem;">Group Selection</h3>
-  <label>Select keys to rotate together:</label>
-   <div class="controls">
-    <button id="rotateSectionBtn">Rotate Selected Section 90°</button>
-  </div>
-
-  <h3 style="margin-top:1rem;">Group Movement</h3>
   <fieldset id="sectionMoveGroup" style="display:none;">
     <legend>Move Selected Keys</legend>
     <label>X Offset:<input id="moveX" type=number value="0"></label>
@@ -83,6 +73,12 @@
       <button id="applySectionMove">Apply Move</button>
     </div>
   </fieldset>
+
+  <h2>Keyboard JSON</h2>
+  <textarea id="jsonOutput" readonly></textarea>
+
+  <h3>Center Points (for 3D model)</h3>
+  <textarea id="centerPoints" readonly style="width:100%;height:150px;resize:vertical;font-family:monospace;font-size:.8rem;background:#f0f0f0;border:1px solid#ccc;border-radius:4px;"></textarea>
 
   <p style="font-size:.85rem;color:#666;margin-top:1rem;">Hold Ctrl/Cmd and click keys to select multiple keys for section rotation or movement.</p>
 </div>
@@ -287,9 +283,7 @@ applySectionRotBtn.onclick=()=>{
   });
    lastSelectedValues=null;renderJSON();updateCenterPoints();
 };
-document.getElementById('rotateSectionBtn').onclick=()=>{if(selectedKeys.size===0)return;const angle=90;
-  selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);keys[id].rotation+=angle;
-    key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;});renderJSON();updateCenterPoints();};
+
 document.getElementById('applySectionMove').onclick=()=>{
   if(selectedKeys.size<2)return;
   const offsetX=parseFloat(moveXInput.value),offsetY=parseFloat(moveYInput.value);
