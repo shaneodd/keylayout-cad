@@ -70,16 +70,29 @@
 
   <h3 style="margin-top:1rem;">Group Selection</h3>
   <label>Select keys to rotate together:</label>
-  <div class="controls">
+   <div class="controls">
     <button id="rotateSectionBtn">Rotate Selected Section 90°</button>
   </div>
-  <p style="font-size:.85rem;color:#666;margin-top:1rem;">Hold Ctrl/Cmd and click keys to select multiple keys for section rotation.</p>
+
+  <h3 style="margin-top:1rem;">Group Movement</h3>
+  <fieldset id="sectionMoveGroup" style="display:none;">
+    <legend>Move Selected Keys</legend>
+    <label>X Offset:<input id="moveX" type=number value="0"></label>
+    <label>Y Offset:<input id="moveY" type=number value="0"></label>
+    <div class="controls">
+      <button id="applySectionMove">Apply Move</button>
+    </div>
+  </fieldset>
+
+  <p style="font-size:.85rem;color:#666;margin-top:1rem;">Hold Ctrl/Cmd and click keys to select multiple keys for section rotation or movement.</p>
 </div>
 
 <script>
 const canvas=document.getElementById('canvas'), jsonOutput=document.getElementById('jsonOutput');
 const centerPoints=document.getElementById('centerPoints'), sectionRotationGroup=document.getElementById('sectionRotationGroup');
 const sectionRotInput=document.getElementById('sectionRot'), applySectionRotBtn=document.getElementById('applySectionRot');
+const sectionMoveGroup=document.getElementById('sectionMoveGroup');
+const moveXInput=document.getElementById('moveX'), moveYInput=document.getElementById('moveY'), applySectionMoveBtn=document.getElementById('applySectionMove');
 const props={lbl:document.getElementById('lbl'),x:document.getElementById('x'),y:document.getElementById('y'),
              w:document.getElementById('w'),h:document.getElementById('h'),rot:document.getElementById('rot')};
 const applyPropsBtn=document.getElementById('applyProps');
@@ -221,13 +234,13 @@ canvas.addEventListener('click',e=>{if(!e.target.classList.contains('key'))retur
     key.classList.remove('selected');}else{if(e.ctrlKey||e.metaKey){key.dataset.selected='true';
       selectedKeys.add(key);key.classList.add('selected');}else{selectedKeys.forEach(k=>{delete k.dataset.selected;
         k.classList.remove('selected');});selectedKeys.clear();key.dataset.selected='true';selectedKeys.add(key);
-      key.classList.add('selected');}}
+       key.classList.add('selected');}}
   if(selectedKeys.size>0){lastSelectedValues=[];selectedKeys.forEach(k=>{const id=parseInt(k.dataset.id);
     lastSelectedValues.push({x:keys[id].x,y:keys[id].y,w:keys[id].w,h:keys[id].h,rot:keys[id].rotation,label:keys[id].label});});
   }else{lastSelectedValues=null;}
   
-  if(selectedKeys.size>1){sectionRotationGroup.style.display='block';}
-  else{sectionRotationGroup.style.display='none';}
+  if(selectedKeys.size>1){sectionRotationGroup.style.display='block';sectionMoveGroup.style.display='block';}
+  else{sectionRotationGroup.style.display='none';sectionMoveGroup.style.display='none';}
   
   populateProps();
 });
@@ -272,11 +285,21 @@ applySectionRotBtn.onclick=()=>{
     key.style.left=(keys[id].x-keys[id].w/2)+'px';key.style.top=(keys[id].y-keys[id].h/2)+'px';
     key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;
   });
-  lastSelectedValues=null;renderJSON();updateCenterPoints();
+   lastSelectedValues=null;renderJSON();updateCenterPoints();
 };
 document.getElementById('rotateSectionBtn').onclick=()=>{if(selectedKeys.size===0)return;const angle=90;
   selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);keys[id].rotation+=angle;
     key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;});renderJSON();updateCenterPoints();};
+document.getElementById('applySectionMove').onclick=()=>{
+  if(selectedKeys.size<2)return;
+  const offsetX=parseFloat(moveXInput.value),offsetY=parseFloat(moveYInput.value);
+  selectedKeys.forEach(key=>{
+    const id=parseInt(key.dataset.id);
+    keys[id].x+=offsetX;keys[id].y+=offsetY;
+    key.style.left=(keys[id].x-keys[id].w/2)+'px';key.style.top=(keys[id].y-keys[id].h/2)+'px';
+  });
+  lastSelectedValues=null;renderJSON();updateCenterPoints();
+};
 
 // Auto-update on resize
 window.onresize=()=>{renderJSON();updateCenterPoints();};
