@@ -79,8 +79,7 @@
 
   <h3>Center Points (for 3D model)</h3>
   <textarea id="centerPoints" readonly style="width:100%;height:150px;resize:vertical;font-family:monospace;font-size:.8rem;background:#f0f0f0;border:1px solid#ccc;border-radius:4px;"></textarea>
-
-  <p style="font-size:.85rem;color:#666;margin-top:1rem;">Hold Ctrl/Cmd and click keys to select multiple keys for section rotation or movement.</p>
+  <p style="font-size:.85rem;color:#666;margin-top:1rem;">Array format: [x, y, z, rotation]. Z is always 0 for flat keyboards.</p>
 </div>
 
 <script>
@@ -106,8 +105,9 @@ function populateProps(){if(selectedKeys.size===0){props.lbl.value='';props.x.va
 }
 
 function updateCenterPoints(){
-  const points=keys.map(k=>({id:k.id,label:k.label,x:Math.round(k.x),y:Math.round(k.y),z:0})).map(p=>`  { id: ${p.id}, label: "${p.label}", x: ${p.x}, y: ${p.y}, z: ${p.z} }`).join(',\n');
-  centerPoints.value=`[\n${points}\n]`;
+  const points=keys.map(k=>`  [${Math.round(k.x)}, ${Math.round(k.y)}, 0, ${k.rotation}]`).join(',\n');
+  const width=Math.max(...keys.map(k=>k.x))+50,height=Math.max(...keys.map(k=>k.y))+50;
+  centerPoints.value=`[\n  [${width}, ${height}, 0, 0],  // metadata: width, height, z, rotation\n${points}\n]`;
 }
 
 function createKey(label='A',x=100,y=100,w=60,h=60,rotation=0){const k=document.createElement('div');
