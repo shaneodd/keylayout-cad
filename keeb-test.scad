@@ -188,19 +188,22 @@ for (a = [ 1 : len(data) - 1 ])
 
 extra_width = 20;
 extra_height = 20;
-width = abs(x_min)+abs(x_max)+extra_width;
-height = abs(y_min)+abs(y_max)+extra_height;
+//width = abs(x_min)+abs(x_max)+extra_width;
+//height = abs(y_min)+abs(y_max)+extra_height;
+
+width = data[0][0];
+height = data[0][1];
 
 // this is for gettings the holes for attachment in here
 //difference()  {
     
     // main key switch 
-    /*difference()  {
+    difference()  {
      
         
-        translate([-350,-20,3.7]){
+        //translate([-350,-20,3.7]){
             cube([width, height, 5]);
-        }
+        //}
     
         for (a = [ 1 : len(data) - 1 ]) 
         {
@@ -217,7 +220,7 @@ height = abs(y_min)+abs(y_max)+extra_height;
       
                 }
           }
-    }*/
+    }
     
     //  sockets
     difference()  {
