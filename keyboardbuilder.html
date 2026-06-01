@@ -163,7 +163,7 @@ const keyboardPresets={
       {label:"P",x:740,y:225,w:60,h:60,rotation:0},
       {label:"[",x:805,y:225,w:60,h:60,rotation:0},
       {label:"]",x:870,y:225,w:60,h:60,rotation:0},
-      {label:"\\",x:965,y:225,w:90,h:60,rotation:0},
+      {label:"\\",x:965,y:225,w:95,h:60,rotation:0},
       {label:"CAP",x:105,y:305,w:105,h:60,rotation:0},
       {label:"A",x:170,y:305,w:60,h:60,rotation:0},
       {label:"S",x:235,y:305,w:60,h:60,rotation:0},
@@ -189,12 +189,15 @@ const keyboardPresets={
       {label:".",x:720,y:385,w:60,h:60,rotation:0},
       {label:"/",x:785,y:385,w:60,h:60,rotation:0},
       {label:"RShift",x:955,y:385,w:165,h:60,rotation:0},
-      {label:"Ctrl",x:75,y:465,w:70,h:60,rotation:0},
-      {label:"Win",x:150,y:465,w:70,h:60,rotation:0},
-      {label:"Alt",x:225,y:465,w:70,h:60,rotation:0},
-      {label:"Space",x:605,y:465,w:375,h:60,rotation:0}
+      {label:"Ctrl",x:75,y:465,w:75,h:60,rotation:0},
+      {label:"Win",x:155,y:465,w:75,h:60,rotation:0},
+      {label:"Alt",x:235,y:465,w:75,h:60,rotation:0},
+      {label:"Space",x:615,y:465,w:375,h:60,rotation:0},
+      {label:"Alt",x:695,y:465,w:75,h:60,rotation:0},
+      {label:"Win",x:775,y:465,w:75,h:60,rotation:0},
+      {label:"Menu",x:855,y:465,w:75,h:60,rotation:0},
+      {label:"Ctrl",x:935,y:465,w:75,h:60,rotation:0}
     ],
-    metadata:{width:900,height:450}
   }
 };
 
@@ -241,23 +244,22 @@ canvas.addEventListener('click',e=>{if(!e.target.classList.contains('key'))retur
   populateProps();
 });
 
-applyPropsBtn.onclick=()=>{if(!lastSelectedValues||selectedKeys.size===0)return;selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);
-    const idx=Array.from(selectedKeys).indexOf(key);if(idx<0||idx>=lastSelectedValues.length)return;
-    const prev=lastSelectedValues[idx];
-    const label=props.lbl.value.trim();
-    let x=keys[id].x,y=keys[id].y,w=keys[id].w,h=keys[id].h,rot=keys[id].rotation;
-    if(props.x.value!==''&&parseFloat(props.x.value)!==prev.x)x+=parseFloat(props.x.value)-prev.x;
-    if(props.y.value!==''&&parseFloat(props.y.value)!==prev.y)y+=parseFloat(props.y.value)-prev.y;
-    if(props.w.value!==''&&parseFloat(props.w.value)!==prev.w)w+=parseFloat(props.w.value)-prev.w;
-    if(props.h.value!==''&&parseFloat(props.h.value)!==prev.h)h+=parseFloat(props.h.value)-prev.h;
-    if(props.rot.value!==''&&parseFloat(props.rot.value)!==prev.rot){rot+=(parseFloat(props.rot.value)-prev.rot);if(rot>=360)rot-=360;if(rot<0)rot+=360;}
-    keys[id].label=label||keys[id].label;keys[id].x=x;keys[id].y=y;keys[id].w=w;keys[id].h=h;keys[id].rotation=rot;
-    key.querySelector('.key-label').textContent=keys[id].label;
-    key.style.left=(x-w/2)+'px';key.style.top=(y-h/2)+'px';
-    key.style.transform=`translate(-50%,-50%) rotate(${rot}deg)`;
-  });
-  lastSelectedValues=null;renderJSON();updateCenterPoints();
-};
+  applyPropsBtn.onclick=()=>{if(!lastSelectedValues||selectedKeys.size===0)return;const keysArr=[...selectedKeys];
+    for(let i=0;i<keysArr.length;i++){const key=keysArr[i],id=parseInt(key.dataset.id);
+      const label=props.lbl.value.trim();
+      let x=parseFloat(props.x.value);if(isNaN(x))x=keys[id].x;
+      let y=parseFloat(props.y.value);if(isNaN(y))y=keys[id].y;
+      let w=parseFloat(props.w.value);if(isNaN(w))w=keys[id].w;
+      let h=parseFloat(props.h.value);if(isNaN(h))h=keys[id].h;
+      let rot=parseFloat(props.rot.value);if(isNaN(rot)||props.rot.value==='mixed')rot=keys[id].rotation;
+       keys[id].label=label||keys[id].label;keys[id].x=x;keys[id].y=y;keys[id].w=w;keys[id].h=h;keys[id].rotation=rot;
+       key.querySelector('.key-label').textContent=keys[id].label;
+       key.style.left=(x-w/2)+'px';key.style.top=(y-h/2)+'px';
+       key.style.width=w+'px';key.style.height=h+'px';
+       key.style.transform=`translate(-50%,-50%) rotate(${rot}deg)`;
+     };
+    renderJSON();updateCenterPoints();
+  };
 
 document.getElementById('addBtn').onclick=()=>{const x=100,y=75,w=60,h=60;createKey('',x,y,w,h);
   const last=keys[keys.length-1];last.label=`K${keys.length}`;keys.forEach(k=>k.id=keys.indexOf(k));

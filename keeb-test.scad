@@ -201,9 +201,9 @@ height = data[0][1];
     difference()  {
      
         
-        //translate([-350,-20,3.7]){
+        translate([-width,0,3.7]){
             cube([width, height, 5]);
-        //}
+        }
     
         for (a = [ 1 : len(data) - 1 ]) 
         {
