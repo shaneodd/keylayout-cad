@@ -4,7 +4,7 @@
   <meta charset="UTF-8"><title>Keyboard Builder</title>
   <style>
     body{display:flex;gap:1rem;font-family:sans-serif;margin:0;padding:0;}
-    #canvas{position:relative;width:900px;height:450px;background:#fafafa;border:1px solid#ccc;
+    #canvas{position:relative;width:1160px;height:350px;background:#fafafa;border:1px solid#ccc;
             overflow:auto;background-image:radial-gradient(#ccc 1px,transparent 1px);
             background-size:20px 20px;flex-shrink:0;}
     #canvas.dragging{cursor:grabbing;}
@@ -38,10 +38,10 @@
   <fieldset id="keyProps">
     <legend>Key Properties</legend>
     <label>Label:<input id="lbl" type=text placeholder="Key label"></label>
-    <label>X (center):<input id="x" type=number></label>
-    <label>Y (center):<input id="y" type=number></label>
-    <label>Width:<input id="w" type=number value=60 min=10 max=200></label>
-    <label>Height:<input id="h" type=number value=60 min=10 max=200></label>
+    <label>X (center, mm):<input id="x" type=number step=0.1></label>
+    <label>Y (center, mm):<input id="y" type=number step=0.1></label>
+    <label>Width (mm):<input id="w" type=number value=19 min=10 max=50 step=0.1></label>
+    <label>Height (mm):<input id="h" type=number value=19 min=10 max=50 step=0.1></label>
     <label>Rotation (deg):<input id="rot" type=number value=0 min=-360 max=360></label>
     <div class="controls">
       <button id="applyProps">Apply</button>
@@ -77,13 +77,17 @@
   <h2>Keyboard JSON</h2>
   <textarea id="jsonOutput" readonly></textarea>
 
-  <h3>Center Points (for 3D model)</h3>
-  <textarea id="centerPoints" readonly style="width:100%;height:150px;resize:vertical;font-family:monospace;font-size:.8rem;background:#f0f0f0;border:1px solid#ccc;border-radius:4px;"></textarea>
-  <p style="font-size:.85rem;color:#666;margin-top:1rem;">Array format: [x, y, z, rotation]. Z is always 0 for flat keyboards.</p>
-</div>
+   <h3>Center Points (for 3D model)</h3>
+   <textarea id="centerPoints" readonly style="width:100%;height:150px;resize:vertical;font-family:monospace;font-size:.8rem;background:#f0f0f0;border:1px solid#ccc;border-radius:4px;"></textarea>
+   <p style="font-size:.85rem;color:#666;margin-top:1rem;">Array format: [x_mm, y_mm, z_mm, rotation_deg]. Z is always 0 for flat keyboards. Values are in millimeters.</p>
+ </div>
 
-<script>
-const canvas=document.getElementById('canvas'), jsonOutput=document.getElementById('jsonOutput');
+ <script>
+ // MM/Pixel conversion constants (96 DPI)
+ const MM_TO_PX = (mm) => (mm * 96) / 25.4;
+ const PX_TO_MM = (px) => (px * 25.4) / 96;
+
+ const canvas=document.getElementById('canvas'), jsonOutput=document.getElementById('jsonOutput');
 const centerPoints=document.getElementById('centerPoints'), sectionRotationGroup=document.getElementById('sectionRotationGroup');
 const sectionRotInput=document.getElementById('sectionRot'), applySectionRotBtn=document.getElementById('applySectionRot');
 const sectionMoveGroup=document.getElementById('sectionMoveGroup');
@@ -98,105 +102,106 @@ function getMousePos(e){const rect=canvas.getBoundingClientRect();
 
 function populateProps(){if(selectedKeys.size===0){props.lbl.value='';props.x.value='';props.y.value='';return;}
   const keysArr=[...selectedKeys];const id=parseInt(keysArr[0].dataset.id);const data=keys[id];
-  props.lbl.value=data.label;props.x.value=Math.round(data.x);props.y.value=Math.round(data.y);
-  props.w.value=data.w;props.h.value=data.h;
+  props.lbl.value=data.label;props.x.value=PX_TO_MM(data.x).toFixed(1);props.y.value=PX_TO_MM(data.y).toFixed(1);
+  props.w.value=PX_TO_MM(data.w).toFixed(1);props.h.value=PX_TO_MM(data.h).toFixed(1);
   const rotations=keysArr.map(k=>parseInt(k.dataset.rot));
   props.rot.value=rotations.every(r=>r===rotations[0])?rotations[0]:'mixed';
 }
 
 function updateCenterPoints(){
-  const points=keys.map(k=>`  [${Math.round(k.x)}, ${Math.round(k.y)}, 0, ${k.rotation}]`).join(',\n');
-  const width=Math.max(...keys.map(k=>k.x))+50,height=Math.max(...keys.map(k=>k.y))+50;
-  centerPoints.value=`[\n  [${width}, ${height}, 0, 0],  // metadata: width, height, z, rotation\n${points}\n]`;
+  const points=keys.map(k=>`  [${PX_TO_MM(k.x).toFixed(1)}, ${PX_TO_MM(k.y).toFixed(1)}, 0, ${k.rotation}]`).join(',\n');
+  const width_mm=Math.max(...keys.map(k=>PX_TO_MM(k.x)))+5,height_mm=Math.max(...keys.map(k=>PX_TO_MM(k.y)))+5;
+  centerPoints.value=`[\n  [${width_mm}, ${height_mm}, 0, 0],  // metadata: width, height, z, rotation\n${points}\n]`;
 }
 
-function createKey(label='A',x=100,y=100,w=60,h=60,rotation=0){const k=document.createElement('div');
-  k.className='key';k.dataset.id=keys.length;k.dataset.x=x;k.dataset.y=y;k.dataset.w=w;
-  k.dataset.h=h;k.dataset.rot=rotation;k.style.left=(x-w/2)+'px';
-  k.style.top=(y-h/2)+'px';k.style.width=w+'px';k.style.height=h+'px';
+function createKey(label='A',x_mm=100,y_mm=100,w_mm=19,h_mm=19,rotation=0){const k=document.createElement('div');
+  const x_px=MM_TO_PX(x_mm),y_px=MM_TO_PX(y_mm),w_px=MM_TO_PX(w_mm),h_px=MM_TO_PX(h_mm);
+  k.className='key';k.dataset.id=keys.length;k.dataset.x=x_px;k.dataset.y=y_px;k.dataset.w=w_px;
+  k.dataset.h=h_px;k.dataset.rot=rotation;k.style.left=(x_px-w_px/2)+'px';
+  k.style.top=(y_px-h_px/2)+'px';k.style.width=w_px+'px';k.style.height=h_px+'px';
   k.style.transform='translate(-50%,-50%)';
   const labelEl=document.createElement('span');labelEl.className='key-label';
   labelEl.textContent=label;k.appendChild(labelEl);canvas.appendChild(k);
-  keys.push({id:keys.length,label,x,y,w,h,rotation});
+  keys.push({id:keys.length,label,x:x_px,y:y_px,w:w_px,h:h_px,rotation});
 }
 
 const keyboardPresets={
   ANSI101:{
     keys:[
-      {label:"Esc",x:60,y:75,w:60,h:60,rotation:0},
-      {label:"F1",x:190,y:75,w:60,h:60,rotation:0},
-      {label:"F2",x:255,y:75,w:60,h:60,rotation:0},
-      {label:"F3",x:320,y:75,w:60,h:60,rotation:0},
-      {label:"F4",x:385,y:75,w:60,h:60,rotation:0},
-      {label:"F5",x:485,y:75,w:60,h:60,rotation:0},
-      {label:"F6",x:550,y:75,w:60,h:60,rotation:0},
-      {label:"F7",x:615,y:75,w:60,h:60,rotation:0},
-      {label:"F8",x:680,y:75,w:60,h:60,rotation:0},
-      {label:"F9",x:780,y:75,w:60,h:60,rotation:0},
-      {label:"F10",x:845,y:75,w:60,h:60,rotation:0},
-      {label:"F11",x:910,y:75,w:60,h:60,rotation:0},
-      {label:"F12",x:975,y:75,w:60,h:60,rotation:0},
-      {label:"`",x:60,y:145,w:60,h:60,rotation:0},
-      {label:"1",x:125,y:145,w:60,h:60,rotation:0},
-      {label:"2",x:190,y:145,w:60,h:60,rotation:0},
-      {label:"3",x:255,y:145,w:60,h:60,rotation:0},
-      {label:"4",x:320,y:145,w:60,h:60,rotation:0},
-      {label:"5",x:385,y:145,w:60,h:60,rotation:0},
-      {label:"6",x:450,y:145,w:60,h:60,rotation:0},
-      {label:"7",x:515,y:145,w:60,h:60,rotation:0},
-      {label:"8",x:580,y:145,w:60,h:60,rotation:0},
-      {label:"9",x:645,y:145,w:60,h:60,rotation:0},
-      {label:"0",x:710,y:145,w:60,h:60,rotation:0},
-      {label:"-",x:775,y:145,w:60,h:60,rotation:0},
-      {label:"=",x:840,y:145,w:60,h:60,rotation:0},
-      {label:"Backspace",x:976,y:145,w:130,h:60,rotation:0},
-      {label:"Tab",x:90,y:225,w:90,h:60,rotation:0},
-      {label:"Q",x:155,y:225,w:60,h:60,rotation:0},
-      {label:"W",x:220,y:225,w:60,h:60,rotation:0},
-      {label:"E",x:285,y:225,w:60,h:60,rotation:0},
-      {label:"R",x:350,y:225,w:60,h:60,rotation:0},
-      {label:"T",x:415,y:225,w:60,h:60,rotation:0},
-      {label:"Y",x:480,y:225,w:60,h:60,rotation:0},
-      {label:"U",x:545,y:225,w:60,h:60,rotation:0},
-      {label:"I",x:610,y:225,w:60,h:60,rotation:0},
-      {label:"O",x:675,y:225,w:60,h:60,rotation:0},
-      {label:"P",x:740,y:225,w:60,h:60,rotation:0},
-      {label:"[",x:805,y:225,w:60,h:60,rotation:0},
-      {label:"]",x:870,y:225,w:60,h:60,rotation:0},
-      {label:"\\",x:965,y:225,w:95,h:60,rotation:0},
-      {label:"CAP",x:105,y:305,w:105,h:60,rotation:0},
-      {label:"A",x:170,y:305,w:60,h:60,rotation:0},
-      {label:"S",x:235,y:305,w:60,h:60,rotation:0},
-      {label:"D",x:300,y:305,w:60,h:60,rotation:0},
-      {label:"F",x:365,y:305,w:60,h:60,rotation:0},
-      {label:"G",x:430,y:305,w:60,h:60,rotation:0},
-      {label:"H",x:495,y:305,w:60,h:60,rotation:0},
-      {label:"J",x:560,y:305,w:60,h:60,rotation:0},
-      {label:"K",x:625,y:305,w:60,h:60,rotation:0},
-      {label:"L",x:690,y:305,w:60,h:60,rotation:0},
-      {label:";",x:755,y:305,w:60,h:60,rotation:0},
-      {label:"'",x:820,y:305,w:60,h:60,rotation:0},
-      {label:"Enter",x:960,y:305,w:135,h:60,rotation:0},
-      {label:"LShift",x:135,y:385,w:135,h:60,rotation:0},
-      {label:"Z",x:200,y:385,w:60,h:60,rotation:0},
-      {label:"X",x:265,y:385,w:60,h:60,rotation:0},
-      {label:"C",x:330,y:385,w:60,h:60,rotation:0},
-      {label:"V",x:395,y:385,w:60,h:60,rotation:0},
-      {label:"B",x:460,y:385,w:60,h:60,rotation:0},
-      {label:"N",x:525,y:385,w:60,h:60,rotation:0},
-      {label:"M",x:590,y:385,w:60,h:60,rotation:0},
-      {label:",",x:655,y:385,w:60,h:60,rotation:0},
-      {label:".",x:720,y:385,w:60,h:60,rotation:0},
-      {label:"/",x:785,y:385,w:60,h:60,rotation:0},
-      {label:"RShift",x:955,y:385,w:165,h:60,rotation:0},
-      {label:"Ctrl",x:75,y:465,w:75,h:60,rotation:0},
-      {label:"Win",x:155,y:465,w:75,h:60,rotation:0},
-      {label:"Alt",x:235,y:465,w:75,h:60,rotation:0},
-      {label:"Space",x:615,y:465,w:375,h:60,rotation:0},
-      {label:"Alt",x:695,y:465,w:75,h:60,rotation:0},
-      {label:"Win",x:775,y:465,w:75,h:60,rotation:0},
-      {label:"Menu",x:855,y:465,w:75,h:60,rotation:0},
-      {label:"Ctrl",x:935,y:465,w:75,h:60,rotation:0}
+      {label:"Esc",x:15.9,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F1",x:50.3,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F2",x:67.5,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F3",x:84.7,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F4",x:101.9,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F5",x:128.3,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F6",x:145.5,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F7",x:162.7,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F8",x:179.9,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F9",x:206.4,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F10",x:230.2,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F11",x:247.4,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"F12",x:258.2,y:19.8,w:15.9,h:15.9,rotation:0},
+      {label:"`",x:15.9,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"1",x:33.1,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"2",x:50.3,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"3",x:67.5,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"4",x:84.7,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"5",x:101.9,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"6",x:119.1,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"7",x:136.3,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"8",x:153.5,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"9",x:170.7,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"0",x:187.9,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"-",x:205.1,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"=",x:222.2,y:38.4,w:15.9,h:15.9,rotation:0},
+      {label:"Backspace",x:268.7,y:38.4,w:34.4,h:15.9,rotation:0},
+      {label:"Tab",x:23.8,y:47.2,w:23.8,h:15.9,rotation:0},
+      {label:"Q",x:41.0,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"W",x:58.2,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"E",x:75.4,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"R",x:92.6,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"T",x:109.8,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"Y",x:127.0,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"U",x:144.2,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"I",x:161.4,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"O",x:178.6,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"P",x:195.8,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"[",x:213.0,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"]",x:230.2,y:47.2,w:15.9,h:15.9,rotation:0},
+      {label:"\\",x:268.7,y:47.2,w:25.1,h:15.9,rotation:0},
+      {label:"CAP",x:27.8,y:64.3,w:27.8,h:15.9,rotation:0},
+      {label:"A",x:45.0,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:"S",x:62.2,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:"D",x:79.4,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:"F",x:96.6,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:"G",x:113.8,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:"H",x:131.0,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:"J",x:148.2,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:"K",x:165.4,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:"L",x:182.6,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:";",x:199.8,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:"'",x:217.0,y:64.3,w:15.9,h:15.9,rotation:0},
+      {label:"Enter",x:268.7,y:64.3,w:35.7,h:15.9,rotation:0},
+      {label:"LShift",x:35.7,y:81.4,w:35.7,h:15.9,rotation:0},
+      {label:"Z",x:52.9,y:81.4,w:15.9,h:15.9,rotation:0},
+      {label:"X",x:70.1,y:81.4,w:15.9,h:15.9,rotation:0},
+      {label:"C",x:87.3,y:81.4,w:15.9,h:15.9,rotation:0},
+      {label:"V",x:104.5,y:81.4,w:15.9,h:15.9,rotation:0},
+      {label:"B",x:121.7,y:81.4,w:15.9,h:15.9,rotation:0},
+      {label:"N",x:138.9,y:81.4,w:15.9,h:15.9,rotation:0},
+      {label:"M",x:156.1,y:81.4,w:15.9,h:15.9,rotation:0},
+      {label:",",x:173.3,y:81.4,w:15.9,h:15.9,rotation:0},
+      {label:".",x:190.5,y:81.4,w:15.9,h:15.9,rotation:0},
+      {label:"/",x:207.7,y:81.4,w:15.9,h:15.9,rotation:0},
+      {label:"RShift",x:268.7,y:81.4,w:43.7,h:15.9,rotation:0},
+      {label:"Ctrl",x:19.8,y:98.5,w:19.8,h:15.9,rotation:0},
+      {label:"Win",x:41.0,y:98.5,w:19.8,h:15.9,rotation:0},
+      {label:"Alt",x:62.2,y:98.5,w:19.8,h:15.9,rotation:0},
+      {label:"Space",x:162.7,y:98.5,w:99.2,h:15.9,rotation:0},
+      {label:"Alt",x:187.9,y:98.5,w:19.8,h:15.9,rotation:0},
+      {label:"Win",x:205.1,y:98.5,w:19.8,h:15.9,rotation:0},
+      {label:"Menu",x:222.2,y:98.5,w:19.8,h:15.9,rotation:0},
+      {label:"Ctrl",x:247.4,y:98.5,w:19.8,h:15.9,rotation:0}
     ],
   }
 };
@@ -211,7 +216,7 @@ createKeyboardFromJSON(keyboardPresets.ANSI101);
 
 
 function renderJSON(){
-  const keyLines=keys.map(k=>`      {label:"${k.label}",x:${Math.round(k.x)},y:${Math.round(k.y)},w:${k.w},h:${k.h},rotation:${k.rotation}}`).join(',\n');
+  const keyLines=keys.map(k=>`      {label:"${k.label}",x:${PX_TO_MM(k.x).toFixed(1)},y:${PX_TO_MM(k.y).toFixed(1)},w:${PX_TO_MM(k.w).toFixed(1)},h:${PX_TO_MM(k.h).toFixed(1)},rotation:${k.rotation}}`).join(',\n');
   jsonOutput.textContent=`keys:[\n${keyLines}\n    ],`;
 }
 updateCenterPoints();
@@ -247,21 +252,21 @@ canvas.addEventListener('click',e=>{if(!e.target.classList.contains('key'))retur
   applyPropsBtn.onclick=()=>{if(!lastSelectedValues||selectedKeys.size===0)return;const keysArr=[...selectedKeys];
     for(let i=0;i<keysArr.length;i++){const key=keysArr[i],id=parseInt(key.dataset.id);
       const label=props.lbl.value.trim();
-      let x=parseFloat(props.x.value);if(isNaN(x))x=keys[id].x;
-      let y=parseFloat(props.y.value);if(isNaN(y))y=keys[id].y;
-      let w=parseFloat(props.w.value);if(isNaN(w))w=keys[id].w;
-      let h=parseFloat(props.h.value);if(isNaN(h))h=keys[id].h;
+      let x_mm=parseFloat(props.x.value);if(isNaN(x_mm))x_mm=PX_TO_MM(keys[id].x);let x_px=MM_TO_PX(x_mm);
+      let y_mm=parseFloat(props.y.value);if(isNaN(y_mm))y_mm=PX_TO_MM(keys[id].y);let y_px=MM_TO_PX(y_mm);
+      let w_mm=parseFloat(props.w.value);if(isNaN(w_mm))w_mm=PX_TO_MM(keys[id].w);let w_px=MM_TO_PX(w_mm);
+      let h_mm=parseFloat(props.h.value);if(isNaN(h_mm))h_mm=PX_TO_MM(keys[id].h);let h_px=MM_TO_PX(h_mm);
       let rot=parseFloat(props.rot.value);if(isNaN(rot)||props.rot.value==='mixed')rot=keys[id].rotation;
-       keys[id].label=label||keys[id].label;keys[id].x=x;keys[id].y=y;keys[id].w=w;keys[id].h=h;keys[id].rotation=rot;
+       keys[id].label=label||keys[id].label;keys[id].x=x_px;keys[id].y=y_px;keys[id].w=w_px;keys[id].h=h_px;keys[id].rotation=rot;
        key.querySelector('.key-label').textContent=keys[id].label;
-       key.style.left=(x-w/2)+'px';key.style.top=(y-h/2)+'px';
-       key.style.width=w+'px';key.style.height=h+'px';
+       key.style.left=(x_px-w_px/2)+'px';key.style.top=(y_px-h_px/2)+'px';
+       key.style.width=w_px+'px';key.style.height=h_px+'px';
        key.style.transform=`translate(-50%,-50%) rotate(${rot}deg)`;
      };
     renderJSON();updateCenterPoints();
   };
 
-document.getElementById('addBtn').onclick=()=>{const x=100,y=75,w=60,h=60;createKey('',x,y,w,h);
+document.getElementById('addBtn').onclick=()=>{const x_mm=100,y_mm=75,w_mm=19,h_mm=19;createKey('',x_mm,y_mm,w_mm,h_mm);
   const last=keys[keys.length-1];last.label=`K${keys.length}`;keys.forEach(k=>k.id=keys.indexOf(k));
   renderJSON();updateCenterPoints();};
 document.getElementById('removeBtn').onclick=()=>{if(selectedKeys.size===0)return;
