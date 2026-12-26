@@ -19,14 +19,10 @@
     legend{color:#555;font-weight:bold;padding:0 .5rem;}
     label{display:block;margin-top:.5rem;font-size:.9rem;color:#555;}
     input,select{width:100%;padding:.4rem;border:1px solid#ccc;border-radius:4px;}
-    #jsonOutput{width:100%;height:300px;resize:vertical;font-family:monospace;
-                font-size:.85rem;background:#2d2d2d;color:#f8f8f2;padding:.75rem;
-                border-radius:4px;box-sizing:border-box;}
     .controls{display:flex;gap:.5rem;margin-top:1rem;}
     button{padding:.5rem 1rem;border:none;border-radius:4px;cursor:pointer;font-weight:bold;}
     #addBtn{background:#28a745;color:white;}
     #removeBtn{background:#dc3545;color:white;}
-    .key-label{pointer-events:none;}
   </style>
 </head>
 <body>
@@ -45,12 +41,19 @@
   <fieldset id="keyProps">
     <legend>Key Properties</legend>
     <label>Label:<input id="lbl" type=text placeholder="Key label"></label>
-    <label>X (center, mm):<input id="x" type=number step=0.1></label>
-    <label>Y (center, mm):<input id="y" type=number step=0.1></label>
-    <label>Width (mm):<input id="w" type=number value=19 min=10 max=50 step=0.1></label>
-    <label>Height (mm):<input id="h" type=number value=19 min=10 max=50 step=0.1></label>
+    <label>X (center, u):<input id="x" type=number step=0.25></label>
+    <label>Y (center, u):<input id="y" type=number step=0.25></label>
+    <label>Width (u):<input id="w" type=number value=1 min=0.25 step=0.25></label>
     <label>Rotation (deg):<input id="rot" type=number value=0 min=-360 max=360></label>
-    <label><input id="stab" type=checkbox> Stabilizer</label>
+    <label>
+      Stabilizer:
+      <select id="stab">
+        <option value="0">None</option>
+        <option value="2">2U</option>
+        <option value="6.25">6.25U</option>
+        <option value="7">7U</option>
+      </select>
+    </label>
     <div class="controls">
       <button id="applyProps">Apply</button>
     </div>
@@ -62,6 +65,16 @@
     <button id="addBtn">Add Key</button>
     <button id="removeBtn">Remove Selected</button>
   </div>
+</fieldset>
+
+<fieldset id="layoutDocGroup">
+  <legend>Layout Doc (canonical: layout.schema.json, see docs/adr/0001)</legend>
+  <div class="controls">
+    <button id="exportLayoutBtn">Export Layout Doc</button>
+    <button id="importLayoutBtn">Import Layout Doc</button>
+    <input type="file" id="importLayoutFile" accept="application/json,.json" style="display:none;">
+  </div>
+  <p style="font-size:.8rem;color:#666;margin-top:.4rem;">Export writes layout.json (key units, 19.05 mm pitch). Save it at the repo root, then run <code>python3 scripts/layout_to_scad.py</code> to regenerate the 3D model's input.</p>
 </fieldset>
   
   
@@ -75,170 +88,223 @@
 
   <fieldset id="sectionMoveGroup" style="display:none;">
     <legend>Move Selected Keys</legend>
-    <label>X Offset:<input id="moveX" type=number value="0"></label>
-    <label>Y Offset:<input id="moveY" type=number value="0"></label>
+    <label>X Offset (u):<input id="moveX" type=number value="0"></label>
+    <label>Y Offset (u):<input id="moveY" type=number value="0"></label>
     <div class="controls">
       <button id="applySectionMove">Apply Move</button>
     </div>
   </fieldset>
 
-  <h2>Keyboard JSON</h2>
-  <textarea id="jsonOutput" readonly></textarea>
-
-   <h3>Center Points (for 3D model)</h3>
-   <textarea id="centerPoints" readonly style="width:100%;height:150px;resize:vertical;font-family:monospace;font-size:.8rem;background:#f0f0f0;border:1px solid#ccc;border-radius:4px;"></textarea>
-   <p style="font-size:.85rem;color:#666;margin-top:1rem;">Array format: [x_mm, y_mm, z_mm, rotation_deg]. Z is always 0 for flat keyboards. Values are in millimeters.</p>
+  <fieldset id="sectionPorts">
+    <legend>Port</legend>
+    <label>
+      X Position (mm):<input id="portX" type=number value=182 step=0.1>
+    </label>
+    <label>
+      Side:
+      <select id="portSide">
+        <option value="R">Right</option>
+        <option value="L">Left</option>
+      </select>
+    </label>
+  </fieldset>
  </div>
 
  <script>
- // MM/Pixel conversion constants (96 DPI)
- const MM_TO_PX = (mm) => (mm * 96) / 25.4;
- const PX_TO_MM = (px) => (px * 25.4) / 96;
+  // The model lives in key units (1u = 19.05 mm). Pixels exist only at paint time (96 DPI).
+  const KEY_UNIT_MM = 19.05;  // this consumer owns its mm conversion
+  const PX_PER_U = (KEY_UNIT_MM * 96) / 25.4;
+  const px = (u) => u * PX_PER_U;
+  const r4 = (v) => Math.round(v * 10000) / 10000;
 
- const canvas=document.getElementById('canvas'), jsonOutput=document.getElementById('jsonOutput');
-const centerPoints=document.getElementById('centerPoints'), sectionRotationGroup=document.getElementById('sectionRotationGroup');
+ const canvas=document.getElementById('canvas');
+const sectionRotationGroup=document.getElementById('sectionRotationGroup');
 const sectionRotInput=document.getElementById('sectionRot'), applySectionRotBtn=document.getElementById('applySectionRot');
 const sectionMoveGroup=document.getElementById('sectionMoveGroup');
 const moveXInput=document.getElementById('moveX'), moveYInput=document.getElementById('moveY'), applySectionMoveBtn=document.getElementById('applySectionMove');
+const portXInput=document.getElementById('portX'), portSideInput=document.getElementById('portSide');
 const props={lbl:document.getElementById('lbl'),x:document.getElementById('x'),y:document.getElementById('y'),
-              w:document.getElementById('w'),h:document.getElementById('h'),rot:document.getElementById('rot'),stab:document.getElementById('stab')};
+              w:document.getElementById('w'),rot:document.getElementById('rot'),stab:document.getElementById('stab')};
 const applyPropsBtn=document.getElementById('applyProps');
-let keys=[], selectedKeys=new Set(), isDragging=false, startX, startY, scrollLeft, scrollTop, lastSelectedValues=null;
-function handlePropChange(){
-  renderJSON();
-  updateCenterPoints();
+let keys=[], nextId=0, selectedKeys=new Set(), isDragging=false, startX, startY, scrollLeft, scrollTop;
+let ports=[];
+// Port edits mutate the in-memory ports[] model directly (single home;
+// localStorage is only a persistence mirror for page reloads).
+portXInput.addEventListener('change',()=>{
+  if(ports.length===0)ports.push({x:0,side:'R'});
+  ports[0].x=parseFloat(portXInput.value)||0;
+  localStorage.setItem('keyboardPort',JSON.stringify(ports));
+  saveLayout();
+});
+
+portSideInput.addEventListener('change',()=>{
+  if(ports.length===0)ports.push({x:parseFloat(portXInput.value)||0,side:portSideInput.value});
+  ports[0].side=portSideInput.value;
+  localStorage.setItem('keyboardPort',JSON.stringify(ports));
+  saveLayout();
+});
+
+// Load saved port on page init
+const savedPort=localStorage.getItem('keyboardPort');
+if(savedPort){
+  try {
+    const p=JSON.parse(savedPort);
+    if(p&&p.length>0){
+      ports=p;
+      portXInput.value=p[0].x;
+      portSideInput.value=p[0].side;
+    }
+  } catch(e) {}
 }
-// Add input event listeners to update JSON in real-time
-Object.values(props).forEach(input=>input.addEventListener("input",handlePropChange));
 
-function getMousePos(e){const rect=canvas.getBoundingClientRect();
-  return{x:e.clientX-rect.left,y:e.clientY-rect.top};}
+function keyById(id){return keys.find(k=>k.id===Number(id));}
+function stabOf(v){return [0,2,6.25,7].includes(v)?v:0;}
 
-function populateProps(){if(selectedKeys.size===0){props.lbl.value='';props.x.value='';props.y.value='';props.stab.checked=false;return;}
-  const keysArr=[...selectedKeys];const id=parseInt(keysArr[0].dataset.id);const data=keys[id];
-  props.lbl.value=data.label;props.x.value=PX_TO_MM(data.x).toFixed(1);props.y.value=PX_TO_MM(data.y).toFixed(1);
-  props.w.value=PX_TO_MM(data.w).toFixed(1);props.h.value=PX_TO_MM(data.h).toFixed(1);
-   const rotations=keysArr.map(k=>parseInt(k.dataset.rot));
-   props.rot.value=rotations.every(r=>r===rotations[0])?rotations[0]:'mixed';
-   const stabVals=keysArr.map(k=>{const i=parseInt(k.dataset.id);return keys[i].stabilizer;});
-   props.stab.checked=stabVals.every(s=>s===stabVals[0])?stabVals[0]:false;
- }
-
-function updateCenterPoints(){
-  const points=keys.map(k=>`  [${PX_TO_MM(k.x).toFixed(1)}, ${PX_TO_MM(k.y).toFixed(1)}, 0, ${k.rotation}, ${k.stabilizer?1:0}]`).join(',\n');
-  const width_mm=Math.max(...keys.map(k=>PX_TO_MM(k.x)))+10,height_mm=Math.max(...keys.map(k=>PX_TO_MM(k.y)))+10;
-  centerPoints.value=`[\n  [${width_mm}, ${height_mm}, 0, 0, 0],  // metadata: width, height, z, rotation, stabilizer\n${points}\n]`;
+// One projection from the model to the DOM: every visual property is derived from keys[].
+function paintKey(k){
+  const el=canvas.querySelector(`.key[data-id="${k.id}"]`);if(!el)return;
+  el.style.left=px(k.x)+'px';
+  el.style.top=px(k.y)+'px';
+  el.style.width=px(k.w)+'px';
+  el.style.height=px(1)+'px'; // height is always 1u; the model dropped h
+  el.style.transform=`translate(-50%,-50%) rotate(${k.rot}deg)`;
+  el.textContent=k.label;
 }
 
-function createKey(label='A',x_mm=100,y_mm=100,w_mm=19,h_mm=19,rotation=0,stabilizer=false){const k=document.createElement('div');
-  const x_px=MM_TO_PX(x_mm),y_px=MM_TO_PX(y_mm),w_px=MM_TO_PX(w_mm),h_px=MM_TO_PX(h_mm);
-  k.className='key';
-  k.dataset.id=keys.length;
-  k.dataset.x=x_px;
-  k.dataset.y=y_px;
-  k.dataset.w=w_px;
-  k.dataset.h=h_px;
-  k.dataset.rot=rotation;
-  k.dataset.stab=stabilizer;
-  k.style.left=x_px+'px';
-  k.style.top=y_px+'px';
-  k.style.width=w_px+'px';
-  k.style.height=h_px+'px';
-  k.style.transform='translate(-50%,-50%)';
-  const labelEl=document.createElement('span');labelEl.className='key-label';
-  labelEl.textContent=label;k.appendChild(labelEl);canvas.appendChild(k);
-  keys.push({id:keys.length,label,x:x_px,y:y_px,w:w_px,h:h_px,rotation,stabilizer});
+// Mount the element for an existing model entry (used at create and at restore).
+function createKeyEl(k){
+  const el=document.createElement('div');
+  el.className='key';
+  el.dataset.id=k.id;
+  canvas.appendChild(el);
+  paintKey(k);
+}
+
+// Model entry in key units; ids are forever-unique, never renumbered.
+function createKey(label='',x=5,y=4,w=1,rot=0,stab=0){
+  const k={id:nextId++,label,x,y,w,rot,stab};
+  keys.push(k);
+  createKeyEl(k);
+  return k;
+}
+
+function populateProps(){
+  if(selectedKeys.size===0){props.lbl.value='';props.x.value='';props.y.value='';props.w.value='';props.rot.value='';props.stab.value='0';return;}
+  const sel=[...selectedKeys].map(el=>keyById(el.dataset.id)).filter(Boolean);
+  if(sel.length===0)return;
+  props.lbl.value=sel[0].label;
+  props.x.value=r4(sel[0].x);props.y.value=r4(sel[0].y);props.w.value=r4(sel[0].w);
+  const rots=sel.map(k=>k.rot);
+  props.rot.value=rots.every(r=>r===rots[0])?rots[0]:'mixed';
+  const stabs=sel.map(k=>k.stab);
+  props.stab.value=stabs.every(s=>s===stabs[0])?stabs[0]:0;
 }
 
 const keyboardPresets={
   TENKL:{
   "keys": [
-{label:"Esc",x:9.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F1",x:47.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F2",x:66.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F3",x:85.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F4",x:104.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F5",x:133.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F6",x:152.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F7",x:171.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F8",x:190.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F9",x:218.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F10",x:237.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F11",x:256.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F12",x:275.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"`",x:9.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"1",x:28.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"2",x:47.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"3",x:66.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"4",x:85.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"5",x:104.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"6",x:123.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"7",x:142.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"8",x:161.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"9",x:180.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"0",x:199.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"-",x:218.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"=",x:237.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"Backspace",x:266.5,y:38.0,w:38.0,h:19.0,rotation:0,stabilizer:false},
-{label:"Tab",x:14.3,y:57.0,w:28.5,h:19.0,rotation:0,stabilizer:false},
-{label:"Q",x:38.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"W",x:57.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"E",x:76.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"R",x:95.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"T",x:114.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"Y",x:133.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"U",x:152.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"I",x:171.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"O",x:190.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"P",x:209.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"[",x:228.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"]",x:247.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"\\",x:271.0,y:57.0,w:28.5,h:19.0,rotation:0,stabilizer:false},
-{label:"CAP",x:16.6,y:76.0,w:33.3,h:19.0,rotation:0,stabilizer:false},
-{label:"A",x:42.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"S",x:61.7,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"D",x:80.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F",x:99.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"G",x:118.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"H",x:137.7,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"J",x:156.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"K",x:175.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"L",x:194.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:";",x:213.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"'",x:232.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"Enter",x:264.0,y:76.0,w:42.8,h:19.0,rotation:0,stabilizer:false},
-{label:"LShift",x:21.4,y:95.0,w:42.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Z",x:52.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"X",x:71.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"C",x:90.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"V",x:109.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"B",x:128.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"N",x:147.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"M",x:166.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:",",x:185.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:".",x:204.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"/",x:223.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"RShift",x:259.0,y:95.0,w:52.3,h:19.0,rotation:0,stabilizer:false},
-{label:"Ctrl",x:11.9,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Win",x:35.7,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Alt",x:59.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Space",x:130.8,y:114.0,w:118.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Alt",x:202.0,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Win",x:226.0,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Menu",x:249.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Ctrl",x:273.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false}
+{ "label": "Esc", "x": 9.5, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F1", "x": 47.5, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F2", "x": 66.5, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F3", "x": 85.5, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F4", "x": 104.5, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F5", "x": 133.0, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F6", "x": 152.0, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F7", "x": 171.0, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F8", "x": 190.0, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F9", "x": 218.5, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F10", "x": 237.5, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F11", "x": 256.5, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F12", "x": 275.5, "y": 9.5, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "`", "x": 9.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "1", "x": 28.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "2", "x": 47.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "3", "x": 66.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "4", "x": 85.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "5", "x": 104.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "6", "x": 123.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "7", "x": 142.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "8", "x": 161.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "9", "x": 180.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "0", "x": 199.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "-", "x": 218.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "=", "x": 237.5, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Backspace", "x": 266.5, "y": 38.0, "w": 38.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Tab", "x": 14.3, "y": 57.0, "w": 28.5, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Q", "x": 38.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "W", "x": 57.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "E", "x": 76.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "R", "x": 95.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "T", "x": 114.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Y", "x": 133.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "U", "x": 152.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "I", "x": 171.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "O", "x": 190.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "P", "x": 209.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "[", "x": 228.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "]", "x": 247.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "\\", "x": 271.0, "y": 57.0, "w": 28.5, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "CAP", "x": 16.6, "y": 76.0, "w": 33.3, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "A", "x": 42.8, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "S", "x": 61.7, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "D", "x": 80.8, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "F", "x": 99.8, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "G", "x": 118.8, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "H", "x": 137.7, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "J", "x": 156.8, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "K", "x": 175.8, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "L", "x": 194.8, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": ";", "x": 213.8, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "'", "x": 232.8, "y": 76.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Enter", "x": 264.0, "y": 76.0, "w": 42.8, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "LShift", "x": 21.4, "y": 95.0, "w": 42.8, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Z", "x": 52.3, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "X", "x": 71.3, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "C", "x": 90.3, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "V", "x": 109.3, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "B", "x": 128.3, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "N", "x": 147.3, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "M", "x": 166.3, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": ",", "x": 185.3, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": ".", "x": 204.3, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "/", "x": 223.3, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "RShift", "x": 259.0, "y": 95.0, "w": 52.3, "h": 19.0, "rotation": 0, "stabilizer": 2 },
+{ "label": "Ctrl", "x": 11.9, "y": 114.0, "w": 23.8, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Win", "x": 35.7, "y": 114.0, "w": 23.8, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Alt", "x": 59.5, "y": 114.0, "w": 23.8, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Space", "x": 130.8, "y": 114.0, "w": 118.8, "h": 19.0, "rotation": 0, "stabilizer": 6.25 },
+{ "label": "Alt", "x": 202.0, "y": 114.0, "w": 23.8, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Win", "x": 226.0, "y": 114.0, "w": 23.8, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Menu", "x": 249.5, "y": 114.0, "w": 23.8, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Ctrl", "x": 273.5, "y": 114.0, "w": 23.8, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "←", "x": 302.0, "y": 114.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "↓", "x": 321.0, "y": 114.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "→", "x": 340.0, "y": 114.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "↑", "x": 321.0, "y": 95.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Delete", "x": 302.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "End", "x": 321.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "PDown", "x": 340.0, "y": 57.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Insert", "x": 302.0, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "Home", "x": 321.0, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 },
+{ "label": "PUp", "x": 340.0, "y": 38.0, "w": 19.0, "h": 19.0, "rotation": 0, "stabilizer": 0 }
   ],
+  "metadata": {
+    "width": 360,
+    "height": 134,
+    "ports":[
+  { "x": 182.0, "side": "L" }
+  ]
+  }
 },
 SPLITLEFT:{
   "keys": [
-    {label:"Esc",x:9.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F1",x:47.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F2",x:66.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F3",x:85.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F4",x:104.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F5",x:133.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-
-
+{label:"Esc",x:9.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"F1",x:28.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"F2",x:47.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"F3",x:66.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"F4",x:85.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"F5",x:104.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"F6",x:123.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"`",x:9.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"1",x:28.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"2",x:47.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
@@ -246,83 +312,93 @@ SPLITLEFT:{
 {label:"4",x:85.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"5",x:104.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"6",x:123.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-
 {label:"Tab",x:14.3,y:57.0,w:28.5,h:19.0,rotation:0,stabilizer:false},
 {label:"Q",x:38.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"W",x:57.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"E",x:76.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"R",x:95.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"T",x:114.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-
 {label:"CAP",x:16.6,y:76.0,w:33.3,h:19.0,rotation:0,stabilizer:false},
 {label:"A",x:42.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"S",x:61.7,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"D",x:80.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"F",x:99.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"G",x:118.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-
-{label:"LShift",x:21.4,y:95.0,w:42.8,h:19.0,rotation:0,stabilizer:false},
+{label:"LShift",x:21.4,y:95.0,w:42.8,h:19.0,rotation:0,stabilizer:2},
 {label:"Z",x:52.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"X",x:71.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"C",x:90.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"V",x:109.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 {label:"B",x:128.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-
 {label:"Ctrl",x:11.9,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
 {label:"Win",x:35.7,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
 {label:"Alt",x:59.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Space",x:130.8,y:114.0,w:118.8,h:19.0,rotation:0,stabilizer:true},
-
+{label:"Space",x:130.8,y:114.0,w:118.8,h:19.0,rotation:0,stabilizer:6.25},
+{label:"Mute",x:144.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"VDown",x:163.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"VUp",x:182.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:0}
+  ],
+  "metadata": {"width":202,"height":134,
+    "ports":[
+  { "x": 30, "side": "L" }
   ]
+}
 },
 SPLITRIGHT:{
-  "keys":[
-    {label:"F6",x:152.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-    {label:"F7",x:171.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F8",x:190.0,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F9",x:218.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F10",x:237.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F11",x:256.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"F12",x:275.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:false},
-
-{label:"7",x:142.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"8",x:161.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"9",x:180.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"0",x:199.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"-",x:218.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"=",x:237.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"Backspace",x:266.5,y:38.0,w:38.0,h:19.0,rotation:0,stabilizer:false},
-
-{label:"Y",x:133.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"U",x:152.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"I",x:171.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"O",x:190.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"P",x:209.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"[",x:228.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"]",x:247.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"\\",x:271.0,y:57.0,w:28.5,h:19.0,rotation:0,stabilizer:false},
-
-{label:"H",x:137.7,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"J",x:156.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"K",x:175.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"L",x:194.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:";",x:213.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"'",x:232.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"Enter",x:264.0,y:76.0,w:42.8,h:19.0,rotation:0,stabilizer:false},
-
-{label:"N",x:147.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"M",x:166.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:",",x:185.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:".",x:204.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"/",x:223.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
-{label:"RShift",x:259.0,y:95.0,w:52.3,h:19.0,rotation:0,stabilizer:false},
-
-{label:"Space",x:130.8,y:114.0,w:118.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Alt",x:202.0,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Win",x:226.0,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Menu",x:249.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
-{label:"Ctrl",x:273.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false}
-  ]
+  "keys": [
+{label:"F7",x:22.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"F8",x:41.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"F9",x:60.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"F10",x:79.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"F11",x:98.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"F12",x:117.5,y:9.5,w:19.0,h:19.0,rotation:0,stabilizer:NaN},
+{label:"7",x:22.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"8",x:41.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"9",x:60.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"0",x:79.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"-",x:98.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"=",x:117.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"Backspace",x:146.5,y:38.0,w:38.0,h:19.0,rotation:0,stabilizer:2},
+{label:"Y",x:13.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"U",x:32.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"I",x:51.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"O",x:70.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"P",x:89.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"[",x:108.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"]",x:127.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"\\",x:151.0,y:57.0,w:28.5,h:19.0,rotation:0,stabilizer:false},
+{label:"H",x:17.7,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"J",x:36.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"K",x:55.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"L",x:74.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:";",x:93.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"'",x:112.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"Enter",x:144.0,y:76.0,w:42.8,h:19.0,rotation:0,stabilizer:2},
+{label:"N",x:27.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"M",x:46.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:",",x:65.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:".",x:84.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"/",x:103.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"RShift",x:139.0,y:95.0,w:52.3,h:19.0,rotation:0,stabilizer:2},
+{label:"Alt",x:82.0,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
+{label:"Win",x:106.0,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
+{label:"Menu",x:129.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
+{label:"Ctrl",x:153.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
+{label:"←",x:182.0,y:114.0,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"↓",x:201.0,y:114.0,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"→",x:220.0,y:114.0,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"↑",x:201.0,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"Delete",x:182.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"End",x:201.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"PDown",x:220.0,y:57.0,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"Insert",x:182.0,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"Home",x:201.0,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:0},
+{label:"PUp",x:220.0,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:0}
+  ],
+  "metadata": {"width":240,"height":134,
+    "ports":[
+  { "x": 182, "side": "R" }
+  ]}
 },
 TENKEY:{
   "keys": [
@@ -339,6 +415,32 @@ TENKEY:{
 {label:"0",x:199.5,y:38.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
 
   ],
+},
+MCTESTY:{
+  "keys": [
+
+  {label:";",x:213.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"'",x:232.8,y:76.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"Enter",x:264.0,y:76.0,w:42.8,h:19.0,rotation:0,stabilizer:false},
+  {label:".",x:204.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"/",x:223.3,y:95.0,w:19.0,h:19.0,rotation:0,stabilizer:false},
+{label:"RShift",x:259.0,y:95.0,w:52.3,h:19.0,rotation:0,stabilizer:2},
+
+{label:"Alt",x:59.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
+{label:"Space",x:130.8,y:114.0,w:118.8,h:19.0,rotation:0,stabilizer:6.25},
+{label:"Alt",x:202.0,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
+{label:"Win",x:226.0,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
+{label:"Menu",x:249.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false},
+{label:"Ctrl",x:273.5,y:114.0,w:23.8,h:19.0,rotation:0,stabilizer:false}
+
+  ],
+  "metadata": {
+    "width": 300,
+    "height": 150,
+    "ports": [
+      { "x": 182.0, "side": "R" }
+    ]
+  }
 }
 };
 
@@ -351,14 +453,18 @@ Object.keys(keyboardPresets).forEach(name=>{
   presetSelect.appendChild(opt);
 });
 
-// Load saved preset from localStorage
-const savedPreset=localStorage.getItem('selectedKeyboard');
-if(savedPreset&&keyboardPresets[savedPreset]){
-  presetSelect.value=savedPreset;
-  createKeyboardFromJSON(keyboardPresets[savedPreset]);
+// Load the saved working layout (v2, key units); fall back to the last preset, then TENKL
+if(!restoreLayout()){
+  const savedPreset=localStorage.getItem('selectedKeyboard');
+  if(savedPreset&&keyboardPresets[savedPreset]){
+    presetSelect.value=savedPreset;
+    createKeyboardFromJSON(keyboardPresets[savedPreset]);
+  }else{
+    presetSelect.value='TENKL';
+    createKeyboardFromJSON(keyboardPresets.TENKL);
+  }
 }else{
-  presetSelect.value='TENKL';
-  createKeyboardFromJSON(keyboardPresets.TENKL);
+  presetSelect.selectedIndex=-1; // an edited layout is not a preset
 }
 
 // Handle preset change
@@ -372,22 +478,134 @@ presetSelect.addEventListener('change',()=>{
 
 function createKeyboardFromJSON(config){
   keys=[];
+  ports=[];
   canvas.innerHTML='';
-  config.keys.forEach((k,i)=>{k.id=i;createKey(k.label,k.x,k.y,k.w,k.h,k.rotation,k.stabilizer);});
-  renderJSON();
-  updateCenterPoints();
+  if(config.metadata&&config.metadata.ports){
+    config.metadata.ports.forEach(p=>ports.push({x:p.x,side:p.side}));
+  }
+  if(ports.length>0){
+    portXInput.value=ports[0].x;
+    portSideInput.value=ports[0].side;
+    localStorage.setItem('keyboardPort',JSON.stringify(ports));
+  }else{
+    const savedPort=localStorage.getItem('keyboardPort');
+    if(savedPort){
+      try{
+        const p=JSON.parse(savedPort);
+        if(p&&p.length>0){
+          ports=p;
+          portXInput.value=p[0].x;
+          portSideInput.value=p[0].side;
+          localStorage.setItem('keyboardPort',JSON.stringify(ports));
+        }
+      }catch(e){}
+    }
+    if(ports.length===0){
+      ports=[{x:182,side:"R"}];
+      portXInput.value=ports[0].x;
+      portSideInput.value=ports[0].side;
+      localStorage.setItem('keyboardPort',JSON.stringify(ports));
+    }
+  }
+  // Presets are authored in mm; convert to key units at this adapter boundary
+  config.keys.forEach(k=>{
+    createKey(k.label ?? '', k.x / KEY_UNIT_MM, k.y / KEY_UNIT_MM, k.w / KEY_UNIT_MM,
+              Number.isFinite(k.rotation) ? k.rotation : 0, stabOf(k.stabilizer));
+  });
+  saveLayout();
 }
 
-function renderJSON(){
-  const keyLines=keys.map(k=>`{label:"${k.label}",x:${PX_TO_MM(k.x).toFixed(1)},y:${PX_TO_MM(k.y).toFixed(1)},w:${PX_TO_MM(k.w).toFixed(1)},h:${PX_TO_MM(k.h).toFixed(1)},rotation:${k.rotation},stabilizer:${k.stabilizer}}`).join(',\n');
-  jsonOutput.value=`{
-  "keys": [
-${keyLines}
-  ],
-  "metadata": {"width":600,"height":350}
-}`;
+// --- Layout Doc (canonical artifact: layout.json; schema layout.schema.json;
+// conventions and rationale in docs/adr/0001). Key units at 19.05 mm pitch;
+// x,y = as-placed center; y positive downward; rot = degrees about own center.
+function buildLayoutDoc(){
+  // The model is already in key units - export requires no conversion (ADR 0001).
+  // Sparse: label/rot/stab omitted when empty/zero (the schema supplies defaults).
+  const doc = {keys: keys.map(k=>{
+    const o = {};
+    if(k.label) o.label = k.label;
+    o.x = r4(k.x); o.y = r4(k.y); o.w = r4(k.w);
+    if(k.rot) o.rot = r4(k.rot);
+    if(k.stab) o.stab = k.stab;
+    return o;
+  })};
+  // ports[] stays mm internally; converted to key units only at this seam
+  if(ports.length > 0) doc.ports = ports.map(p=>({x: r4(p.x / KEY_UNIT_MM), side: p.side}));
+  return doc;
 }
-updateCenterPoints();
+
+document.getElementById('exportLayoutBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(buildLayoutDoc(), null, 2) + '\n'], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'layout.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+const importLayoutFile = document.getElementById('importLayoutFile');
+document.getElementById('importLayoutBtn').onclick = () => importLayoutFile.click();
+importLayoutFile.onchange = () => {
+  const file = importLayoutFile.files[0];
+  importLayoutFile.value = '';
+  if(!file) return;
+  file.text().then(text=>{
+    let doc;
+    try { doc = JSON.parse(text); }
+    catch(e){ alert('Invalid JSON: ' + e.message); return; }
+    if(!doc || !Array.isArray(doc.keys) || doc.keys.length === 0){ alert('Layout Doc has no keys'); return; }
+    const num = v => typeof v === 'number' && Number.isFinite(v);
+    const badKey = doc.keys.findIndex(k=>!(
+      num(k.x) && num(k.y)
+      && (k.w === undefined || (num(k.w) && k.w > 0))
+      && (k.rot === undefined || num(k.rot))
+      && (k.stab === undefined || [0, 2, 6.25, 7].includes(k.stab))
+    ));
+    if(badKey >= 0){ alert(`Key ${badKey} is invalid: need finite x/y/rot, w > 0, stab in {0, 2, 6.25, 7}`); return; }
+    if(doc.ports){
+      const badPort = doc.ports.findIndex(p=>!(num(p.x) && ['L','R'].includes(p.side)));
+      if(badPort >= 0){ alert(`Port ${badPort} is invalid: need finite x, side in {"L","R"}`); return; }
+    }
+    loadLayoutDoc(doc);
+  });
+};
+
+function loadLayoutDoc(doc){
+  keys = [];
+  nextId = 0;
+  selectedKeys.clear();
+  canvas.innerHTML = '';
+  // Layout Doc keys are already in key units - no conversion at this seam (ADR 0001)
+  doc.keys.forEach(k=>{
+    createKey(k.label || '', k.x, k.y, k.w ?? 1, k.rot ?? 0, stabOf(k.stab ?? 0));
+  });
+  // ports[] stays mm internally; key units converted at the seam
+  ports = (doc.ports || []).map(p=>({x: p.x * KEY_UNIT_MM, side: p.side}));
+  if(ports.length > 0){ portXInput.value = ports[0].x; portSideInput.value = ports[0].side; }
+  localStorage.setItem('keyboardPort', JSON.stringify(ports));
+  populateProps();
+  saveLayout();
+}
+
+// --- Persistence: v2 stores the model as-is (key units); legacy v1 data is rejected ---
+function saveLayout(){
+  localStorage.setItem('keyboardLayoutV2', JSON.stringify({v: 2, keys, ports}));
+}
+
+function restoreLayout(){
+  let saved;
+  try{ saved = JSON.parse(localStorage.getItem('keyboardLayoutV2')); }catch(e){ return false; }
+  if(!saved || saved.v !== 2 || !Array.isArray(saved.keys) || saved.keys.length === 0) return false;
+  keys = saved.keys;
+  nextId = Math.max(0, ...keys.map(k=>k.id)) + 1;
+  selectedKeys.clear();
+  canvas.innerHTML = '';
+  keys.forEach(createKeyEl);
+  ports = Array.isArray(saved.ports) ? saved.ports : [];
+  if(ports.length > 0){ portXInput.value = ports[0].x; portSideInput.value = ports[0].side; }
+  return true;
+}
+
 canvas.addEventListener('mousedown',e=>{
   if(e.target===canvas){isDragging=true;startX=e.clientX;startY=e.clientY;
     scrollLeft=canvas.scrollLeft;scrollTop=canvas.scrollTop;canvas.classList.add('dragging');}
@@ -407,79 +625,71 @@ canvas.addEventListener('click',e=>{if(!e.target.classList.contains('key'))retur
       selectedKeys.add(key);key.classList.add('selected');}else{selectedKeys.forEach(k=>{delete k.dataset.selected;
         k.classList.remove('selected');});selectedKeys.clear();key.dataset.selected='true';selectedKeys.add(key);
        key.classList.add('selected');}}
-  if(selectedKeys.size>0){lastSelectedValues=[];selectedKeys.forEach(k=>{const id=parseInt(k.dataset.id);
-     lastSelectedValues.push({x:keys[id].x,y:keys[id].y,w:keys[id].w,h:keys[id].h,rot:keys[id].rotation,label:keys[id].label,stab:keys[id].stabilizer});});
-  }else{lastSelectedValues=null;}
-  
   if(selectedKeys.size>1){sectionRotationGroup.style.display='block';sectionMoveGroup.style.display='block';}
   else{sectionRotationGroup.style.display='none';sectionMoveGroup.style.display='none';}
   
   populateProps();
 });
 
-  applyPropsBtn.onclick=()=>{if(!lastSelectedValues||selectedKeys.size===0)return;const keysArr=[...selectedKeys];
-    for(let i=0;i<keysArr.length;i++){const key=keysArr[i],id=parseInt(key.dataset.id);
-      const label=props.lbl.value.trim();
-      let x_mm=parseFloat(props.x.value);if(isNaN(x_mm))x_mm=PX_TO_MM(keys[id].x);let x_px=MM_TO_PX(x_mm);
-      let y_mm=parseFloat(props.y.value);if(isNaN(y_mm))y_mm=PX_TO_MM(keys[id].y);let y_px=MM_TO_PX(y_mm);
-      let w_mm=parseFloat(props.w.value);if(isNaN(w_mm))w_mm=PX_TO_MM(keys[id].w);let w_px=MM_TO_PX(w_mm);
-      let h_mm=parseFloat(props.h.value);if(isNaN(h_mm))h_mm=PX_TO_MM(keys[id].h);let h_px=MM_TO_PX(h_mm);
-       let rot=parseFloat(props.rot.value);if(isNaN(rot)||props.rot.value==='mixed')rot=keys[id].rotation;
-        keys[id].label=label||keys[id].label;keys[id].x=x_px;keys[id].y=y_px;keys[id].w=w_px;keys[id].h=h_px;keys[id].rotation=rot;keys[id].stabilizer=props.stab.checked;
-       key.querySelector('.key-label').textContent=keys[id].label;
-       key.style.left=x_px+'px';key.style.top=y_px+'px';
-       key.style.width=w_px+'px';key.style.height=h_px+'px';
-       key.style.transform=`translate(-50%,-50%) rotate(${rot}deg)`;
-     };
-    renderJSON();updateCenterPoints();
-    handlePropChange();
-  };
+applyPropsBtn.onclick=()=>{
+  if(selectedKeys.size===0)return;
+  const sel=[...selectedKeys].map(el=>keyById(el.dataset.id)).filter(Boolean);
+  sel.forEach(k=>{
+    const label=props.lbl.value.trim(); if(label)k.label=label;
+    const x=parseFloat(props.x.value); if(Number.isFinite(x))k.x=x;
+    const y=parseFloat(props.y.value); if(Number.isFinite(y))k.y=y;
+    const w=parseFloat(props.w.value); if(Number.isFinite(w)&&w>0)k.w=w;
+    const rot=parseFloat(props.rot.value); if(Number.isFinite(rot))k.rot=((rot%360)+360)%360; // 'mixed' -> NaN -> keep
+    const stab=parseFloat(props.stab.value); if(Number.isFinite(stab))k.stab=stabOf(stab);
+    paintKey(k);
+  });
+  saveLayout();
+  populateProps();
+};
 
-document.getElementById('addBtn').onclick=()=>{const x_mm=100,y_mm=75,w_mm=19,h_mm=19;createKey('',x_mm,y_mm,w_mm,h_mm);
-  const last=keys[keys.length-1];last.label=`K${keys.length}`;keys.forEach(k=>k.id=keys.indexOf(k));
-  handlePropChange();};
+document.getElementById('addBtn').onclick=()=>{ // spawn at 100 x 75 mm, in key units
+  createKey('K'+(keys.length+1),100/KEY_UNIT_MM,75/KEY_UNIT_MM,1,0,0);
+  saveLayout();
+};
 document.getElementById('removeBtn').onclick=()=>{if(selectedKeys.size===0)return;
-  selectedKeys.forEach(key=>{const id=parseInt(key.dataset.id);keys.splice(id,1);
-    canvas.removeChild(key);});selectedKeys.clear();sectionRotationGroup.style.display='none';handlePropChange();};
+  [...selectedKeys].forEach(el=>{ // ids are forever-unique: locate by id, never by array index
+    const idx=keys.findIndex(k=>k.id===Number(el.dataset.id));
+    if(idx>=0)keys.splice(idx,1);
+    canvas.removeChild(el);
+  });
+  selectedKeys.clear();
+  sectionRotationGroup.style.display='none';sectionMoveGroup.style.display='none';
+  populateProps();
+  saveLayout();};
 
 applySectionRotBtn.onclick=()=>{
   if(selectedKeys.size<2)return;
   const angle=parseFloat(sectionRotInput.value);
-  let sumX=0,sumY=0;selectedKeys.forEach(k=>{const id=parseInt(k.dataset.id);sumX+=keys[id].x;sumY+=keys[id].y;});
-  const centerX=sumX/selectedKeys.size,centerY=sumY/selectedKeys.size;
-  selectedKeys.forEach(key=>{
-    const id=parseInt(key.dataset.id);
-    const dx=keys[id].x-centerX,dy=keys[id].y-centerY;
-    const rad=(angle*Math.PI)/180;
-    keys[id].x=centerX+dx*Math.cos(rad)-dy*Math.sin(rad);
-    keys[id].y=centerY+dx*Math.sin(rad)+dy*Math.cos(rad);
-    keys[id].rotation+=angle;if(keys[id].rotation>=360)keys[id].rotation-=360;if(keys[id].rotation<0)keys[id].rotation+=360;
-    key.style.left=(keys[id].x-keys[id].w/2)+'px';key.style.top=(keys[id].y-keys[id].h/2)+'px';
-    key.style.transform=`translate(-50%,-50%) rotate(${keys[id].rotation}deg)`;
+  if(!Number.isFinite(angle))return;
+  const sel=[...selectedKeys].map(el=>keyById(el.dataset.id)).filter(Boolean);
+  const centerX=sel.reduce((s,k)=>s+k.x,0)/sel.length,centerY=sel.reduce((s,k)=>s+k.y,0)/sel.length;
+  const rad=(angle*Math.PI)/180;
+  sel.forEach(k=>{
+    const dx=k.x-centerX,dy=k.y-centerY;
+    k.x=r4(centerX+dx*Math.cos(rad)-dy*Math.sin(rad));
+    k.y=r4(centerY+dx*Math.sin(rad)+dy*Math.cos(rad));
+    k.rot=((k.rot+angle)%360+360)%360;
+    paintKey(k); // same projection as everywhere (left = px(center) + translate(-50%,-50%)) - no half-size jump
   });
-  lastSelectedValues=null;handlePropChange();
+  saveLayout();
 };
 
 document.getElementById('applySectionMove').onclick=()=>{
   if(selectedKeys.size<2)return;
-  const offsetX=parseFloat(moveXInput.value),offsetY=parseFloat(moveYInput.value);
-  console.log(offsetX);
-  selectedKeys.forEach(key=>{
-    const id=parseInt(key.dataset.id);
-    
-    keys[id].x+=MM_TO_PX(offsetX);keys[id].y+=MM_TO_PX(offsetY);
-    key.style.left=(keys[id].x)+'px';key.style.top=(keys[id].y)+'px';
+  const offsetX=parseFloat(moveXInput.value),offsetY=parseFloat(moveYInput.value); // key units
+  if(!Number.isFinite(offsetX)||!Number.isFinite(offsetY))return;
+  [...selectedKeys].forEach(el=>{
+    const k=keyById(el.dataset.id);if(!k)return;
+    k.x+=offsetX;k.y+=offsetY;
+    paintKey(k);
   });
-  lastSelectedValues=null;handlePropChange();
+  saveLayout();
 };
-
-// Auto-update on resize
-window.onresize=()=>{handlePropChange();};
-
-// Initial render
-canvas.addEventListener('click',e=>{if(e.target.classList.contains('key'))populateProps();});
-populateProps();
-handlePropChange();
 </script>
 </body>
 </html>
