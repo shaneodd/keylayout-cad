@@ -1,0 +1,70 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "layout.schema.json",
+  "title": "Layout Doc",
+  "description": "Canonical description of ONE physical keyboard plate. Units are key units (1u); consumers apply PITCH = 19.05 mm at their edge. y is positive downward. See GLOSSARY.md and docs/adr/0001-canonical-layout-doc.md.",
+  "type": "object",
+  "required": ["keys"],
+  "additionalProperties": false,
+  "properties": {
+    "keys": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/key" }
+    },
+    "ports": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/port" },
+      "default": []
+    }
+  },
+  "definitions": {
+    "key": {
+      "type": "object",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string" },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Key center X in key units, as placed on the plate."
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Key center Y in key units, positive downward, as placed."
+        },
+        "w": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1,
+          "description": "Key width in key units."
+        },
+        "rot": {
+          "type": "number",
+          "default": 0,
+          "description": "Degrees around the key's own center. Never re-orbits x, y."
+        },
+        "stab": {
+          "enum": [0, 2, 6.25, 7],
+          "default": 0,
+          "description": "Stabilizer U size. 0 or absent = none. Any other value is an error, never a silent fallback."
+        }
+      }
+    },
+    "port": {
+      "type": "object",
+      "required": ["x", "side"],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Jack position along the plate edge, key units."
+        },
+        "side": { "enum": ["L", "R"], "description": "Which physical edge of the plate the jack sits on." }
+      }
+    }
+  }
+}
