@@ -1,0 +1,7 @@
+# generated artifacts — disposable, regenerate from scripts/
+/keyboards_lazy.html
+/*.stl
+/layout.scad
+
+# vendored venv noise
+__pycache__/
