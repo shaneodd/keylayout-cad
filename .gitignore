@@ -5,3 +5,6 @@
 
 # vendored venv noise
 __pycache__/
+
+# broken vendored venv — recreate from requirements.txt instead
+python/

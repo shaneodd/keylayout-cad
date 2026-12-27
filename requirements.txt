@@ -1,0 +1,6 @@
+# Only the archived store/ scripts need third-party packages:
+#   ezdxf  — store/process_dxf.py, store/keyboard_dxf.py
+#   PyYAML — store/points_to_openscad.py
+# The live pipeline (validate_layout.py, layout_to_scad.py, builder) is stdlib-only.
+ezdxf
+PyYAML
